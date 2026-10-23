@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Arachnid Shelved Patches</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Atkinson+Hyperlegible:wght@400;700&family=Big+Shoulders+Display:wght@700;800&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="guide.css">
+<style>
+:root { padding-block: env(safe-area-inset-top, 0px) env(safe-area-inset-bottom, 0px); }
+body { margin: 0; }
+img { max-width: 100%; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <span class="label">In the repo, not on the chip</span>
+    <h1>Shelved Patches</h1>
+    <p class="lede">These patches are kept and still pass their checks. Adding one to the Makefile's patch list puts it on a Mode position. Every knob at noon gives the benchmark pedal's signature sound.</p>
+    <p><a href="index.html">Back to the patches on the chip</a></p>
+  </header>
+  <section class="group" aria-label="Shelved patches">
+
+    <article class="patch shelved">
+      <div class="head"><div class="mode" aria-label="Not in use">OFF</div><div><h3>Phaser</h3><div class="label">Four-stage phaser · MXR Phase 90, script logo</div></div></div>
+      <div class="what"><p>Four allpass stages with a triangle LFO and no feedback, like the script-logo Phase 90. The notches sit at 0.41 and 2.41 times the stage frequency.</p><p class="mix"><b>Mix:</b> noon gives the two classic notches. Fully wet is a subtle phase vibrato.</p></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Knob</th><th>7:00</th><th>Noon</th><th>5:00</th></tr></thead>
+        <tbody><tr><th>Rate</th><td>0.05 Hz</td><td class="noon">1.1 Hz</td><td>5.0 Hz</td></tr><tr><th>Depth<small>sweep, either way</small></th><td>±0.0 oct</td><td class="noon">±1.5 oct</td><td>±3.0 oct</td></tr><tr><th>Lag<small>stage frequency at centre</small></th><td>166 Hz</td><td class="noon">482 Hz</td><td>1480 Hz</td></tr></tbody>
+      </table></div>
+      <div class="presets"><span class="label">Presets</span><div class="preset"><span class="label">Slow swirl</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:-120deg"></div><b>Rate</b><span>8:00 · 0.13 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:30deg"></div><b>Depth</b><span>1:00 · ±1.8 oct</span></div><div class="dial-cell"><div class="dial" style="--a:-30deg"></div><b>Lag</b><span>11:00 · 388 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Mix</b><span>noon</span></div></div></div><div class="preset"><span class="label">Phase 90 classic</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Rate</b><span>noon · 1.1 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Depth</b><span>noon · ±1.5 oct</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Lag</b><span>noon · 482 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Mix</b><span>noon</span></div></div></div><div class="preset"><span class="label">Phase vibrato</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:30deg"></div><b>Rate</b><span>1:00 · 1.6 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:60deg"></div><b>Depth</b><span>2:00 · ±2.1 oct</span></div><div class="dial-cell"><div class="dial" style="--a:30deg"></div><b>Lag</b><span>1:00 · 600 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:150deg"></div><b>Mix</b><span>5:00</span></div></div></div></div>
+      <p class="corner">The Phase 90&#x27;s lowest notches, with its FETs off, sit at 58 and 341 Hz. Noon covers about the same sweep as a Phase 90.</p>
+    </article>
+    <article class="patch shelved">
+      <div class="head"><div class="mode" aria-label="Not in use">OFF</div><div><h3>Vibe</h3><div class="label">Lamp throb · Shin-ei Uni-Vibe</div></div></div>
+      <div class="what"><p>Four stages share one lamp but sit far apart, set by the Uni-Vibe&#x27;s 15 nF, 220 nF, 470 pF and 4.7 nF capacitors. The lamp flashes in short peaks, and the photocells react fast and recover slowly. That uneven pull is the throb.</p><p class="mix"><b>Mix:</b> noon is the Uni-Vibe&#x27;s chorus mode. Fully wet is its vibrato mode.</p></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Knob</th><th>7:00</th><th>Noon</th><th>5:00</th></tr></thead>
+        <tbody><tr><th>Rate<small>lamp speed</small></th><td>0.10 Hz</td><td class="noon">1.7 Hz</td><td>7.0 Hz</td></tr><tr><th>Depth<small>intensity, either way</small></th><td>±0.0 oct</td><td class="noon">±1.0 oct</td><td>±2.0 oct</td></tr><tr><th>Lag<small>photocell recovery</small></th><td>8.0 ms</td><td class="noon">22 ms</td><td>60 ms</td></tr></tbody>
+      </table></div>
+      <div class="presets"><span class="label">Presets</span><div class="preset"><span class="label">Slow throb</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:-60deg"></div><b>Rate</b><span>10:00 · 0.72 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:30deg"></div><b>Depth</b><span>1:00 · ±1.2 oct</span></div><div class="dial-cell"><div class="dial" style="--a:60deg"></div><b>Lag</b><span>2:00 · 33 ms</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Mix</b><span>noon</span></div></div></div><div class="preset"><span class="label">Chorus mode</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Rate</b><span>noon · 1.7 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Depth</b><span>noon · ±1.0 oct</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Lag</b><span>noon · 22 ms</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Mix</b><span>noon</span></div></div></div><div class="preset"><span class="label">Vibrato mode</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:60deg"></div><b>Rate</b><span>2:00 · 3.2 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:30deg"></div><b>Depth</b><span>1:00 · ±1.2 oct</span></div><div class="dial-cell"><div class="dial" style="--a:-30deg"></div><b>Lag</b><span>11:00 · 17.9 ms</span></div><div class="dial-cell"><div class="dial" style="--a:150deg"></div><b>Mix</b><span>5:00</span></div></div></div></div>
+      <p class="corner">With a long Lag at a fast Rate the photocells never fully recover, so the sweep stays in its bright half. That is how real photocells behave.</p>
+    </article>
+    <article class="patch shelved">
+      <div class="head"><div class="mode" aria-label="Not in use">OFF</div><div><h3>Flanger</h3><div class="label">Slow jet · EHX Electric Mistress</div></div></div>
+      <div class="what"><p>A very short delay with 35 % feedback and a triangle sweep slow enough for long ambient passes. Lag is the flanger&#x27;s Manual control.</p><p class="mix"><b>Mix:</b> noon is the jet sweep. Fully wet is a resonant vibrato.</p></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Knob</th><th>7:00</th><th>Noon</th><th>5:00</th></tr></thead>
+        <tbody><tr><th>Rate<small>one sweep takes</small></th><td>50 s</td><td class="noon">1.6 s</td><td>0.33 s</td></tr><tr><th>Depth<small>swing, share of Lag</small></th><td>0 %</td><td class="noon">42 %</td><td>85 %</td></tr><tr><th>Lag<small>centre delay</small></th><td>0.5 ms</td><td class="noon">3.2 ms</td><td>6.0 ms</td></tr></tbody>
+      </table></div>
+      <div class="presets"><span class="label">Presets</span><div class="preset"><span class="label">Glacial sweep</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:-135deg"></div><b>Rate</b><span>7:30 · 28 s</span></div><div class="dial-cell"><div class="dial" style="--a:60deg"></div><b>Depth</b><span>2:00 · 60 %</span></div><div class="dial-cell"><div class="dial" style="--a:-30deg"></div><b>Lag</b><span>11:00 · 2.7 ms</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Mix</b><span>noon</span></div></div></div><div class="preset"><span class="label">Mistress classic</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:-60deg"></div><b>Rate</b><span>10:00 · 4.1 s</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Depth</b><span>noon · 42 %</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Lag</b><span>noon · 3.2 ms</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Mix</b><span>noon</span></div></div></div><div class="preset"><span class="label">Filter matrix</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:-150deg"></div><b>Rate</b><span>7:00 · 50 s</span></div><div class="dial-cell"><div class="dial" style="--a:-150deg"></div><b>Depth</b><span>7:00 · 0 %</span></div><div class="dial-cell"><div class="dial" style="--a:60deg"></div><b>Lag</b><span>2:00 · 4.4 ms</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Mix</b><span>noon</span></div></div></div></div>
+      <p class="corner">All knobs at noon sweep 1.9 to 4.7 ms, close to a Mistress&#x27;s 0.8 to 6 ms at full depth. The Mistress&#x27;s Color knob sets the feedback. Here the feedback is fixed. With no Depth, Lag sets a fixed comb, like the Mistress&#x27;s Filter Matrix mode.</p>
+    </article>
+    <article class="patch shelved">
+      <div class="head"><div class="mode" aria-label="Not in use">OFF</div><div><h3>Tremolo</h3><div class="label">Harmonic tremolo · Fender brownface, Strymon Flint</div></div></div>
+      <div class="what"><p>The signal splits at 300 Hz into a low and a high band, and the two bands swell in turn. The tone sways between dark and bright while the level stays fairly steady.</p><p class="mix"><b>Mix:</b> fully wet is the full effect. Less Mix blends steady dry signal back in, which makes it shallower.</p></div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Knob</th><th>7:00</th><th>Noon</th><th>5:00</th></tr></thead>
+        <tbody><tr><th>Rate</th><td>0.16 Hz</td><td class="noon">1.7 Hz</td><td>6.2 Hz</td></tr><tr><th>Depth<small>how far each band dips</small></th><td>0 %</td><td class="noon">50 %</td><td>100 %</td></tr><tr><th>Lag<small>pulse shape</small></th><td>choppy</td><td class="noon">soft</td><td>smooth</td></tr></tbody>
+      </table></div>
+      <div class="presets"><span class="label">Presets</span><div class="preset"><span class="label">Gentle pulse</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:-30deg"></div><b>Rate</b><span>11:00 · 1.2 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Depth</b><span>noon · 50 %</span></div><div class="dial-cell"><div class="dial" style="--a:90deg"></div><b>Lag</b><span>3:00 · smooth</span></div><div class="dial-cell"><div class="dial" style="--a:150deg"></div><b>Mix</b><span>5:00</span></div></div></div><div class="preset"><span class="label">Brownface</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:30deg"></div><b>Rate</b><span>1:00 · 2.3 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:60deg"></div><b>Depth</b><span>2:00 · 70 %</span></div><div class="dial-cell"><div class="dial" style="--a:0deg"></div><b>Lag</b><span>noon · soft</span></div><div class="dial-cell"><div class="dial" style="--a:150deg"></div><b>Mix</b><span>5:00</span></div></div></div><div class="preset"><span class="label">Slow sway</span><div class="dials"><div class="dial-cell"><div class="dial" style="--a:-120deg"></div><b>Rate</b><span>8:00 · 0.30 Hz</span></div><div class="dial-cell"><div class="dial" style="--a:90deg"></div><b>Depth</b><span>3:00 · 80 %</span></div><div class="dial-cell"><div class="dial" style="--a:150deg"></div><b>Lag</b><span>5:00 · smooth</span></div><div class="dial-cell"><div class="dial" style="--a:150deg"></div><b>Mix</b><span>5:00</span></div></div></div></div>
+      <p class="corner">Fender&#x27;s harmonic bands come from two overlapping filters that meet near 250 Hz. This patch splits the signal cleanly at 300 Hz, so nothing is lost at no Depth.</p>
+    </article>
+  </section>
+
+  <footer>
+    <p>The presets are worked out from the numbers. They have not been tried on the pedal yet.</p>
+    <span class="label">Where the numbers come from</span>
+    <ul>
+      <li><a href="https://media.uaudio.com/support/manuals/dd/Dytronics%20Tri-Stereo%20Chorus%20Manual.pdf">Dytronics Tri-Stereo Chorus, UA manual</a></li>
+      <li><a href="https://cdn.shopify.com/s/files/1/0234/8231/files/KFM-specs.pdf">Fairfield Circuitry Shallow Water spec sheet</a></li>
+      <li><a href="https://www.strymon.net/manuals/Deco_UserManual_REVC.pdf">Strymon Deco manual</a> and <a href="https://www.virtins.com/doc/Wow-and-Flutter-Measurement-using-Multi-Instrument.pdf">Virtins, wow and flutter bands</a></li>
+      <li><a href="https://www.hologramelectronics.com/microcosm">Hologram Electronics Microcosm</a></li>
+      <li><a href="https://coastsonic.com/products/old-blood-noise-endeavors-x-emily-hopkins-parting-glitch-device">OBNE Parting</a></li>
+      <li><a href="https://web.archive.org/web/2024/https://www.electrosmash.com/mxr-phase90">ElectroSmash, MXR Phase 90 analysis</a></li>
+      <li><a href="http://www.geofex.com/Article_Folders/univibe/univtech.htm">Geofex, The Technology of the Uni-Vibe</a> and <a href="https://ccrma.stanford.edu/~champ/files/DAFx2019_paper_31.pdf">Darabundit et al., DAFx-19</a></li>
+      <li><a href="http://www.metzgerralf.de/elekt/stomp/mistress/measure.shtml">Ralf Metzger, Electric Mistress measurements</a></li>
+      <li><a href="https://sites.google.com/site/davidmorrinoldsite/home/trouble/trouble-amps/fender-harmonic-vibrato">David Morrin, Fender harmonic vibrato</a></li>
+    </ul>
+  </footer>
+</main>
+</body>
+</html>

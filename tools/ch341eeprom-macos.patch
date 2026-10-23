@@ -1,0 +1,42 @@
+diff --git a/ch341funcs.c b/ch341funcs.c
+index b4fa8fc..f217bc4 100644
+--- a/ch341funcs.c
++++ b/ch341funcs.c
+@@ -21,6 +21,7 @@
+ #include <libusb-1.0/libusb.h>
+ #include <sys/errno.h>
+ #include <stdio.h>
++#include <unistd.h>
+ #include <stdlib.h>
+ #include <stdint.h>
+ #include <string.h>
+@@ -84,7 +85,7 @@ struct libusb_device_handle *ch341configure(uint16_t vid, uint16_t pid) {
+     fprintf(verbout, "Opened device [%04x:%04x]\n", USB_LOCK_VENDOR, USB_LOCK_PRODUCT);
+ 
+ 
+-    if(libusb_kernel_driver_active(devHandle, DEFAULT_INTERFACE)) {
++    if(libusb_kernel_driver_active(devHandle, DEFAULT_INTERFACE) == 1) {
+         ret = libusb_detach_kernel_driver(devHandle, DEFAULT_INTERFACE);
+         if(ret) {
+             fprintf(stderr, "Failed to detach kernel driver: '%s'\n", strerror(-ret));
+@@ -100,7 +101,7 @@ struct libusb_device_handle *ch341configure(uint16_t vid, uint16_t pid) {
+     }
+ 
+     if(currentConfig != DEFAULT_CONFIGURATION)
+-        ret = libusb_set_configuration(devHandle, currentConfig);
++        ret = libusb_set_configuration(devHandle, DEFAULT_CONFIGURATION);
+ 
+     if(ret) {
+         fprintf(stderr, "Failed to set device configuration to %d: '%s'\n", DEFAULT_CONFIGURATION, strerror(-ret));
+@@ -429,6 +430,11 @@ int32_t ch341writeEEPROM(struct libusb_device_handle *devHandle, uint8_t *buffer
+             return -1;
+         }
+         */
++        // The CH341A does not hold off the next page for the delay above, so the
++        // EEPROM is still in its write cycle (5 ms max) and ignores every other
++        // page. Waiting on the host covers the I2C transfer and the write cycle.
++        usleep(15000);
++
+         fprintf(stdout, "Written %d%% [%d] of [%d] bytes      \r", 100*(bytesum-bytes)/bytesum, bytesum-bytes, bytesum);
+     }
+     return 0;

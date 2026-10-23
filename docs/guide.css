@@ -1,0 +1,109 @@
+/* Layout: one column of patch cards in Mode order, each with a knob table and three rows of dials, one per preset. */
+:root {
+  --bg: #eceff0;
+  --face: #fbfcfc;
+  --fg: #172026;
+  --muted: #55626b;
+  --line: #cfd6da;
+  --dial: #dde3e6;
+  --ink-1: #0d746f;
+  --ink-2: #4650b8;
+  --ink-3: #8a3daf;
+  --ink-4: #85562a;
+  --ink-5: #1d68a8;
+  --ink-6: #3f7563;
+  --ink-7: #b0305f;
+  --ink-8: #b4511a;
+  --ink-off: #66727a;
+  --display: "Big Shoulders Display", "Arial Narrow", "Helvetica Neue", sans-serif;
+  --body: "Atkinson Hyperlegible", "Segoe UI", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --bg: #101518; --face: #172024; --fg: #e3e9ec; --muted: #95a3ab; --line: #2b373d; --dial: #26323a;
+    --ink-1: #4cc4bb; --ink-2: #9ca4ff; --ink-3: #d39cf2; --ink-4: #e1ad7a; --ink-5: #6fb5ff; --ink-6: #8fcfb6; --ink-7: #ff86b3; --ink-8: #ff9d63; --ink-off: #8e9ba3;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #101518; --face: #172024; --fg: #e3e9ec; --muted: #95a3ab; --line: #2b373d; --dial: #26323a;
+  --ink-1: #4cc4bb; --ink-2: #9ca4ff; --ink-3: #d39cf2; --ink-4: #e1ad7a; --ink-5: #6fb5ff; --ink-6: #8fcfb6; --ink-7: #ff86b3; --ink-8: #ff9d63; --ink-off: #8e9ba3;
+  color-scheme: dark;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font: 400 16px/1.55 var(--body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+  padding-block: 28px 48px;
+}
+main { max-width: 760px; margin: 0 auto; display: grid; gap: 28px; }
+h1, h2, h3 { font-family: var(--display); font-weight: 800; line-height: 1; text-wrap: balance; margin: 0; letter-spacing: 0.01em; }
+h1 { font-size: clamp(2.6rem, 9vw, 4rem); text-transform: uppercase; }
+h2 { font-size: 1.9rem; text-transform: uppercase; }
+p { margin: 0; max-width: 65ch; }
+a { color: inherit; text-underline-offset: 3px; }
+a:focus-visible { outline: 2px solid var(--fg); outline-offset: 2px; }
+.lede { color: var(--muted); font-size: 1.05rem; }
+.label { font-family: var(--mono); font-size: 0.72rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+header { display: grid; gap: 10px; }
+
+.recipe { display: grid; gap: 14px; }
+.controls { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+.control { border-top: 3px solid var(--fg); padding-top: 8px; display: grid; gap: 4px; min-width: 0; }
+.control b { font-family: var(--display); font-size: 1.5rem; text-transform: uppercase; line-height: 1; }
+.control span { font-size: 0.9rem; color: var(--muted); }
+.notes { display: grid; gap: 8px; padding-left: 1.1em; margin: 0; }
+.notes li { max-width: 65ch; }
+
+.group { display: grid; gap: 18px; }
+.group-head { display: grid; gap: 6px; }
+.patch { background: var(--face); border: 1px solid var(--line); border-radius: 6px; padding: 18px; display: grid; gap: 14px; min-width: 0; }
+.patch > * { min-width: 0; }
+.head { display: grid; grid-template-columns: auto 1fr; gap: 14px; align-items: center; }
+.mode { width: 52px; height: 52px; border-radius: 50%; border: 3px solid var(--ink); color: var(--ink); display: grid; place-items: center; font-family: var(--display); font-weight: 800; font-size: 1.8rem; }
+.head h3 { font-size: 2rem; text-transform: uppercase; color: var(--ink); }
+.head .label { margin-top: 4px; }
+.what { display: grid; gap: 8px; }
+.mix { font-size: 0.95rem; }
+.mix b { color: var(--ink); }
+
+.table-wrap { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 0.92rem; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 7px 8px; border-bottom: 1px solid var(--line); vertical-align: top; }
+thead th { font-family: var(--mono); font-weight: 500; font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
+tbody th { font-weight: 700; white-space: nowrap; }
+tbody th small { display: block; font-weight: 400; color: var(--muted); font-size: 0.8rem; }
+td { font-family: var(--mono); font-size: 0.86rem; white-space: nowrap; }
+td.noon { color: var(--ink); font-weight: 500; }
+
+.presets { display: grid; gap: 14px; }
+.preset { display: grid; gap: 8px; padding-top: 12px; border-top: 1px solid var(--line); }
+.preset .label { color: var(--ink); }
+.dials { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.dial-cell { display: grid; justify-items: center; gap: 4px; text-align: center; min-width: 0; }
+.dial { width: 46px; height: 46px; border-radius: 50%; background: var(--dial); border: 2px solid var(--fg); position: relative; }
+.dial::after { content: ""; position: absolute; left: calc(50% - 1.5px); top: 4px; width: 3px; height: 16px; border-radius: 2px; background: var(--ink); transform-origin: 50% 19px; transform: rotate(var(--a)); }
+.dial-cell b { font-size: 0.85rem; }
+.dial-cell span { font-family: var(--mono); font-size: 0.72rem; color: var(--muted); }
+.corner { font-size: 0.9rem; color: var(--muted); border-left: 3px solid var(--line); padding-left: 10px; }
+
+.p1 { --ink: var(--ink-1); } .p2 { --ink: var(--ink-2); } .p3 { --ink: var(--ink-3); } .p4 { --ink: var(--ink-4); }
+.p5 { --ink: var(--ink-5); } .p6 { --ink: var(--ink-6); } .p7 { --ink: var(--ink-7); } .p8 { --ink: var(--ink-8); }
+.shelved { --ink: var(--ink-off); border-style: dashed; }
+.shelved .mode { font-family: var(--mono); font-weight: 500; font-size: 0.75rem; letter-spacing: 0.06em; border-style: dashed; }
+
+footer { display: grid; gap: 10px; font-size: 0.9rem; color: var(--muted); }
+footer ul { margin: 0; padding-left: 1.1em; display: grid; gap: 4px; }
+
+@media (max-width: 440px) {
+  .patch { padding: 14px; }
+  .control b { font-size: 1.25rem; }
+  .head h3 { font-size: 1.7rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { scroll-behavior: auto; }
+}
