@@ -68,6 +68,10 @@ def patches():
     j, e, w, t = consts('julia'), consts('ensemble'), consts('warble'), consts('tape')
     r, hz_, mo, g = consts('reverse'), consts('haze'), consts('mosaic'), consts('glitch')
     ph, vi, fl, tr = consts('phaser'), consts('vibe'), consts('flanger'), consts('tremolo')
+    jt, dt, sw, fi = consts('juliatri'), consts('detune'), consts('swell'), consts('filter')
+    wp, st, tu, di = consts('warp'), consts('stretch'), consts('tunnel'), consts('dissolve')
+    jq, ar = consts('juliasq'), consts('arp')
+    follow = lambda x: ms(1000 / (EXP(x) * FS)) if 1000 / (EXP(x) * FS) < 1000 else secs(1 / (EXP(x) * FS))
     d512 = 512 / FS * 1000
     zone = lambda p: 'octave down' if p < 1 / 3 else 'normal' if p < 2 / 3 else 'octave up'
     stage = lambda x: FS / math.pi * math.atan(EXP(x) / (2 - EXP(x)))
@@ -86,22 +90,22 @@ def patches():
              mix='noon is the ensemble blend. Fully wet is a dense three-way detune.',
              knobs=[('Rate', '', lambda p: hz(rate(e, p))),
                     ('Depth', 'swing, share of Lag', lambda p: pct(e['DEPTH_MAX'] * p * p)),
-                    ('Lag', 'centre delay', lambda p: ms((e['LAG_MIN'] + e['LAG_SPAN'] * p) * d512))],
-             presets=[('String machine', 10, 14, 11, 13), ('Wide shimmer', 8, 16, 14, 12), ('Thick detune', 12, 13, 15, 15)],
-             corner="The Tri-Chorus sweeps its voices with sines. Three sine shapers do not fit in the FV-1's 128 instructions, so these voices use triangles. The Arachnid is mono, so the Tri-Chorus's stereo spread is summed."),
+                    ('Lag', 'centre delay', lambda p: ms((e['LAG_MIN'] + e['LAG_SPAN'] * p) * 2 * d512))],
+             presets=[('Slow shimmer', 9, 13, 12, 12), ('Full ensemble', 11, 14, 12, 12), ('Three-way vibrato', 13, 13, 10, 17)],
+             corner="Ensemble uses Julia's ranges, and its presets sit at the same knob positions as Julia's, so you can A/B one voice against three. At no Depth the three voices line up and come out about 3 dB louder than Julia. The Tri-Chorus sweeps its voices with sines. Three sine shapers do not fit in the FV-1's 128 instructions, so these voices use triangles. The Arachnid is mono, so the Tri-Chorus's stereo spread is summed."),
         dict(key='warble', name='Warble', kind='Random drift', bench='Fairfield Circuitry Shallow Water',
              what='Picks random pitch targets at random intervals and glides between them. Nothing repeats, so the ear never learns a cycle.',
              mix='noon is a seasick chorus. Fully wet is a drifting vibrato.',
              knobs=[('Rate', 'average gap between targets', lambda p: secs(0.75 / rate(w, p))),
-                    ('Depth', 'swing, share of Lag', lambda p: pct(w['DEPTH_MAX'] * p * p)),
-                    ('Lag', 'centre delay', lambda p: ms((w['LAG_MIN'] + w['LAG_SPAN'] * p) * d512))],
+                    ('Depth', 'swing, share of Lag', lambda p: pct(w['DEPTH_MAX'] * p)),
+                    ('Lag', 'centre delay', lambda p: ms((w['LAG_MIN'] + w['LAG_SPAN'] * p) * 4 * d512))],
              presets=[('Detuned wash', 10, 12, 12, 14), ('Old record', 8, 14, 13, 17), ('Nervous drift', 14, 10, 11, 12)],
              corner='The Shallow Water has a separate Damp knob for the glide. Here the glide follows Rate. Its lowpass gate is left out.'),
         dict(key='tape', name='Tape', kind='Wow and flutter', bench='Strymon Deco lag deck',
              what='A playback head that wavers: slow wow on the Rate knob, plus a fixed 7 Hz capstan flutter, through two 5 kHz lowpass stages for worn tape. The swing is a fixed number of milliseconds, so a long Lag doubles the guitar without more wobble.',
              mix='noon doubles the guitar with a wavering copy. Fully wet is a warped record.',
              knobs=[('Rate', 'wow speed', lambda p: hz(rate(t, p))),
-                    ('Depth', 'speed waver', lambda p: '±%.2f ms' % (t['SWING_MAX'] * p * p * 2048 / FS * 1000)),
+                    ('Depth', 'speed waver', lambda p: '±%.2f ms' % (t['SWING_MAX'] * p * 2048 / FS * 1000)),
                     ('Lag', 'head distance', lambda p: ms(EXP(t['LAG_LO'] + t['LAG_SPAN'] * p) * 2048 / FS * 1000))],
              presets=[('Worn cassette', 9, 11, 9, 15), ('Tape doubler', 10, 10, 15, 12), ('Warped vinyl', 8, 15, 11, 17)],
              corner="The Deco calls 3 to 50 ms of Lag Time tape chorus. The Deco's Wobble is random. This patch is periodic, and Warble is the random one."),
@@ -169,6 +173,86 @@ def patches():
                     ('Lag', 'pulse shape', shape)],
              presets=[('Gentle pulse', 11, 12, 15, 17), ('Brownface', 13, 14, 12, 17), ('Slow sway', 8, 15, 17, 17)],
              corner="Fender's harmonic bands come from two overlapping filters that meet near 250 Hz. This patch splits the signal cleanly at 300 Hz, so nothing is lost at no Depth."),
+        dict(key='juliatri', name='Julia Tri', kind='Chorus / vibrato, triangle', bench='Walrus Audio Julia',
+             what="Julia with a triangle LFO, the other shape on the Julia's switch. A sine eases in and out at its turns. A triangle moves at a steady speed and turns sharply, so the pitch holds a fixed detune on each half of the cycle and flips at the turns.",
+             mix='noon is chorus, fully wet is vibrato, as on Julia.',
+             knobs=[('Rate', '', lambda p: hz(rate(jt, p))),
+                    ('Depth', 'swing, share of Lag', lambda p: pct(jt['DEPTH_MAX'] * p * p)),
+                    ('Lag', 'centre delay', lambda p: ms((jt['LAG_MIN'] + jt['LAG_SPAN'] * p) * 1000))],
+             presets=[('Classic BBD chorus', 10, 13, 12, 12), ('Seesaw vibrato', 13, 13, 10, 17), ('Slow detune swing', 8, 14, 14, 12)],
+             corner='Everything but the wave shape is Julia, including the knob ranges, so the two compare directly.'),
+        dict(key='detune', name='Detune', kind='Pitch-shifted double', bench='DigiTech Whammy Detune, Eventide MicroPitch',
+             what='Holds one copy a few cents sharp. Against the dry signal it beats steadily and sounds wide and thick, with no wobble. Two read points take turns so the pitch shifter never clicks.',
+             mix='noon is the doubled detune. Fully wet is the guitar slightly sharp.',
+             knobs=[('Rate', 'drift of the detune', lambda p: hz(rate(dt, p))),
+                    ('Depth', 'detune, sharp', lambda p: '%.0f cents' % (50 * p)),
+                    ('Lag', 'delay before the copy', lambda p: ms(dt['LAG_MAX'] * p * 4096 / FS * 1000))],
+             presets=[('Subtle double', 8, 10, 9, 12), ('Wide detune', 10, 12, 12, 13), ('Seasick slapback', 13, 15, 15, 12)],
+             corner='The drift swings the detune 30 % either way, so even the slowest Rate is not perfectly static.'),
+        dict(key='swell', name='Swell', kind='Auto-swell with shimmer', bench='volume swells, like a bowed string',
+             what='Each new note starts silent and blooms in, so the pick attack disappears. A slow Julia-style voice shimmers on the swell. Lag sets how long a note takes to bloom.',
+             mix="fully wet. Below full, the Arachnid's dry signal brings the pick attack back.",
+             knobs=[('Rate', 'shimmer speed', lambda p: hz(rate(sw, p))),
+                    ('Depth', 'shimmer, share of 6 ms', lambda p: pct(sw['DEPTH_MAX'] * p)),
+                    ('Lag', 'bloom time', lambda p: follow(sw['BLOOM_LO'] + sw['BLOOM_SPAN'] * p))],
+             presets=[('Violin swells', 9, 11, 11, 17), ('Slow bloom pad', 8, 13, 15, 17), ('Quick swell', 10, 10, 9, 17)],
+             corner='A note counts as new when the level jumps above twice its recent average, so legato notes without a pick attack keep the swell going.'),
+        dict(key='filter', name='Filter', kind='Swept resonant filter', bench='synth filter with an LFO and an envelope',
+             what='A resonant lowpass around 450 Hz that rings a little at its cutoff. The LFO sweeps it, and picking harder pushes it open. Lag sets how sluggishly it follows your picking, from a quacky auto-wah to slow blooms.',
+             mix='fully wet for the synth sound. Mix at noon blends the dry signal back under the sweep.',
+             knobs=[('Rate', 'LFO speed', lambda p: hz(rate(fi, p))),
+                    ('Depth', 'LFO sweep, either way', lambda p: '±%.1f oct' % (fi['DEPTH_MAX'] * 16 * p)),
+                    ('Lag', 'follows your picking in', lambda p: follow(fi['ENV_LO'] + fi['ENV_SPAN'] * p))],
+             presets=[('Slow synth sweep', 8, 14, 12, 17), ('Auto-wah', 12, 7, 7, 17), ('Breathing pad', 9, 12, 16, 15)],
+             corner='A hard pick opens the filter about two octaves. The resonant peak is about 5 dB, low enough that a hot low note does not clip.'),
+        dict(key='warp', name='Warp', kind='Skewed vibrato', bench='Chase Bliss Warped Vinyl',
+             what='A chorus whose LFO rises fast and falls slowly, so the pitch lurches one way and drifts back, like a warped record. Two 4.5 kHz lowpass stages give it a worn tone.',
+             mix='noon is a lurching chorus. Fully wet is a warped vibrato.',
+             knobs=[('Rate', '', lambda p: hz(rate(wp, p))),
+                    ('Depth', 'swing, share of 7 ms', lambda p: pct(wp['DEPTH_MAX'] * p * p)),
+                    ('Lag', 'share of the cycle rising', lambda p: pct(0.5 - wp['SKEW_MAX'] * p))],
+             presets=[('Warped record', 10, 13, 14, 17), ('Lurching chorus', 11, 13, 15, 12), ('Gentle warp', 9, 12, 11, 12)],
+             corner="Lag here is how far the fall lags behind the rise. At 7:00 the wave is even, like Julia's. The Warped Vinyl can skew both ways. This patch skews one way."),
+        dict(key='stretch', name='Stretch', kind='Time stretch', bench='Chase Bliss Mood stretch',
+             what='A playhead creeps through the last second slower than real time, and grains replay from it at normal speed, so the music unfolds slowly at the same pitch. Once the playhead is 0.9 s behind, it jumps back near the present.',
+             mix='noon trails the stretch behind the guitar. Fully wet is the stretch alone.',
+             knobs=[('Rate', 'playhead speed', lambda p: '%.2fx' % (st['SPEED_LO'] + st['SPEED_SPAN'] * p)),
+                    ('Depth', 'smear, feedback', lambda p: pct(st['FB_MAX'] * p)),
+                    ('Lag', 'grain size', lambda p: ms(0.5 / EXP(st['INC_LO'] + st['INC_SPAN'] * p) / FS * 1000))],
+             presets=[('Half-speed smear', 12, 12, 13, 14), ('Frozen crawl', 7, 15, 15, 15), ('Wisps', 10, 13, 10, 12)],
+             corner='The FV-1 has one second of memory, so the stretch jumps back and starts over at least every 9 s at the slowest Rate.'),
+        dict(key='tunnel', name='Tunnel', kind='Looping drone', bench='Hologram Microcosm Tunnel',
+             what='A short loop of what you just played cycles over and over through two diffusers and a lowpass, so it blurs and darkens into a drone that new playing slowly replaces. A slow wander on the loop length keeps it moving.',
+             mix='noon puts the drone under the guitar. Fully wet is the drone alone.',
+             knobs=[('Rate', 'how fast it wanders', lambda p: hz(rate(tu, p))),
+                    ('Depth', 'hold, feedback', lambda p: pct(tu['FB_LO'] + tu['FB_SPAN'] * p)),
+                    ('Lag', 'loop length', lambda p: ms(EXP(tu['LOOP_LO'] + tu['LOOP_SPAN'] * p) * 1000))],
+             presets=[('Hypnotic loop', 10, 14, 10, 13), ('Endless drone', 8, 16, 14, 13), ('Flutter tunnel', 13, 13, 7, 12)],
+             corner='At full Depth a single chord holds for many seconds. The feedback turns itself down only once the loop gets loud.'),
+        dict(key='dissolve', name='Dissolve', kind='Lo-fi crumble', bench="OBNE Parting's Dissolve",
+             what='A sample-and-hold lowers the sample rate, so the sound turns grainy and gains metallic overtones, and random dropouts mute it in Lag-length chunks with short fades.',
+             mix='fully wet for the full effect. Mix at noon keeps the dry signal under it, and the dropouts become dips.',
+             knobs=[('Rate', 'ticks that drop out', lambda p: pct(di['CHANCE_MAX'] * p * p)),
+                    ('Depth', 'sample rate', lambda p: '%.1f kHz' % (2 * EXP(di['DEC_LO'] + di['DEC_SPAN'] * p) * FS / 1000)),
+                    ('Lag', 'dropout length', lambda p: ms(0.5 / EXP(di['TICK_LO'] + di['TICK_SPAN'] * p) / FS * 1000))],
+             presets=[('Old radio', 7, 13, 12, 17), ('Broken tape', 12, 10, 14, 17), ('Crumbling', 15, 15, 9, 17)],
+             corner="The Parting's Dissolve also reverses and stretches above its midpoint. This patch keeps to the crush and the dropouts. Stretch covers stretching."),
+        dict(key='juliasq', name='Julia Square', kind='Chorus / vibrato, rounded square', bench='Walrus Audio Julia',
+             what='Julia with a rounded square LFO. A delay-based chorus bends the pitch only while the delay moves, so the pitch rests at normal, swoops as the delay flips to its other side, and rests again. Against the dry signal, the two resting delays give two chorus colours that trade places each half-cycle.',
+             mix='noon is a chorus that flips between two colours. Fully wet is a vibrato that swoops and rests.',
+             knobs=[('Rate', '', lambda p: hz(rate(jq, p))),
+                    ('Depth', 'swing, share of Lag', lambda p: pct(jq['DEPTH_MAX'] * p * p)),
+                    ('Lag', 'centre delay', lambda p: ms((jq['LAG_MIN'] + jq['LAG_SPAN'] * p) * 1000))],
+             presets=[('Slow colour flip', 8, 14, 13, 12), ('Swoop vibrato', 11, 13, 11, 17), ('Rotary-ish', 14, 12, 12, 13)],
+             corner='Each half-cycle rests for two thirds and moves for one third. Everything but the wave shape is Julia, including the knob ranges.'),
+        dict(key='arp', name='Arp', kind='Arpeggiated grains', bench='Hologram Microcosm Arp',
+             what='Two grains take turns replaying what you just played, stepping through root, fifth, octave, fifth. A faster grain sounds higher, so the steps come back as an arpeggio of whatever you play. Depth feeds the arpeggio back, and the next grains raise it again into wider cascades.',
+             mix='noon sets the arpeggio around the guitar. Fully wet is the arpeggio alone.',
+             knobs=[('Rate', 'one step every', lambda p: ms(EXP(ar['LEN_LO'] + ar['LEN_SPAN'] * p) * 500)),
+                    ('Depth', 'repeats, feedback', lambda p: pct(ar['FB_MAX'] * p)),
+                    ('Lag', 'how far back it reaches', lambda p: ms(ar['LAG_MAX'] * p * 1000))],
+             presets=[('Slow arpeggio', 9, 11, 11, 13), ('Sparkle cascade', 12, 15, 12, 12), ('Fast glitter', 15, 12, 9, 12)],
+             corner="The Microcosm's Arp has several patterns and follows your note onsets. This patch runs one pattern at a steady rate."),
     ]
 
 
@@ -245,7 +329,7 @@ def main():
   <header>
     <span class="label">PedalPCB Arachnid · Spin FV-1 · 8 programs</span>
     <h1>Arachnid Patch Sheet</h1>
-    <p class="lede">Four modulation patches and four granular patches, one per Mode position. Each one is modelled on a well-known pedal. On the modulation patches, every knob at noon gives that pedal's signature sound.</p>
+    <p class="lede">Four modulation patches and four granular patches, one per Mode position. Each one is modelled on a well-known pedal.</p>
     <p><a href="unused.html">Patches in the repo but not on the chip</a></p>
   </header>
 
@@ -257,9 +341,9 @@ def main():
       <div class="control"><span class="label">Control 3</span><b>Lag</b><span>The time it works around</span></div>
     </div>
     <ul class="notes">
-      <li><b>Lag</b> is a time on every patch. On Julia, Ensemble, Warble and Tape it is the centre delay. On the granular patches it is the grain or slice length, or how far back the grains reach.</li>
-      <li><b>Mix</b> is the Arachnid's own dry/wet blend. Seven patches output only their wet signal: fully dry is bypass, noon is the classic blend, and fully wet is the effect alone. Glitch passes your dry signal itself, so use it with Mix fully wet.</li>
-      <li>All eight sit at the same wet level as Julia, which matched your dry signal by ear. The patches with repeats turn their own feedback down as the repeats get loud, so they swell but do not clip.</li>
+      <li><b>Lag</b> is the time each patch works around: a delay, a grain or loop length, how long a note takes to bloom, or how far one part trails another.</li>
+      <li><b>Mix</b> is the Arachnid's own dry/wet blend. Every patch outputs only its wet signal: fully dry is bypass, noon is the classic blend, and fully wet is the effect alone.</li>
+      <li>All eight sit at the same wet level as Julia, which matched your dry signal by ear. The patches with feedback turn it down once they get loud, so they swell but do not clip.</li>
     </ul>
   </section>
 

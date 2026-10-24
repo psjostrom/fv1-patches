@@ -10,8 +10,10 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   wow speed
-;   Control 2 (POT1)  Depth  how far the tape speed wavers, squared taper
-;   Control 3 (POT2)  Lag    how far the playback head trails, exponential
+;   Control 2 (POT1)  Depth  how far the tape speed wavers, up to 4 ms
+;   Control 3 (POT2)  Lag    how far the playback head trails, 5 ms to 30 ms,
+;                            exponential. It always trails further than the
+;                            swing reaches.
 ;
 ; Unlike the chorus patches, the swing here is a fixed number of samples, not
 ; a fraction of Lag, so a long Lag doubles the guitar without more wobble.
@@ -19,10 +21,10 @@
 ; Delay positions are in units of 2048 samples (d / 2048), so the sub-sample
 ; part of a position sits in its low 12 bits. ADDR_PTR takes d / 32768.
 
-	equ	LAG_LO		-0.3125		; Lag = 2 ^ (16 * (LAG_LO + LAG_SPAN * knob)) * 2048 samples
-	equ	LAG_SPAN	0.2266		; 64 samples (2 ms) to 788 samples (24 ms), 7 ms at noon
-	equ	SWING_MAX	0.0244		; full Depth swings 50 samples, 1.5 ms
-	equ	FLUTTER		0.15		; share of the swing that is flutter
+	equ	LAG_LO		-0.2277		; Lag = 2 ^ (16 * (LAG_LO + LAG_SPAN * knob)) * 2048 samples
+	equ	LAG_SPAN	0.1615		; 164 samples (5 ms) to 983 samples (30 ms), 12 ms at noon
+	equ	SWING_MAX	0.064		; full Depth swings 131 samples, 4 ms
+	equ	FLUTTER		0.1		; share of the swing that is flutter
 	equ	FLUTTER_INC	896		; 7 Hz phase step: 7 / 65536 * 2^23
 	equ	RATE_LO		0.215		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.5		; 0.1 Hz to 3.6 Hz
@@ -30,7 +32,7 @@
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 	equ	WET_GAIN	1.122		; +1 dB matches the Arachnid's dry level
 
-	mem	tape		1024
+	mem	tape		1200		; the longest delay is 983 + 131 samples
 
 	equ	phase		REG0		; wow phase, 0 to 0.5 per cycle
 	equ	fphase		REG1		; flutter phase
@@ -69,9 +71,7 @@ main:	ldax	ADCL
 
 	ldax	POT1
 	rdfx	depthp,K_POT
-	wrax	depthp,1.0
-	mulx	depthp
-	sof	SWING_MAX,0
+	wrax	depthp,SWING_MAX
 	wrax	swing,0
 
 	ldax	POT2

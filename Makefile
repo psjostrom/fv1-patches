@@ -4,7 +4,7 @@
 # with no patch keeps its old program. Patches in patches/ that are not in
 # PATCHES are kept and checked, but not flashed.
 
-PATCHES = julia ensemble warble tape reverse haze mosaic glitch
+PATCHES = julia juliatri detune juliasq reverse haze mosaic arp
 
 BANK = build/bank.bin
 

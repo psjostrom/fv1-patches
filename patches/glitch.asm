@@ -172,8 +172,9 @@ rd:	wrax	ADDR_PTR,0
 	wrax	tmp,0
 
 	; Fade each repeat in and out over the first and last 1/16 of the slice:
-	; min(1, 32 phase) + min(1, 32 (0.5 - phase)) - 1. Times 32 goes through
-	; log2 and back, and EXP clips at 1.
+	; min(1, 32 phase) - 1 + min(1, 32 (0.5 - phase)). Times 32 goes through
+	; log2 and back, and EXP clips at 1. The 1 comes off before the second
+	; term goes on, because the accumulator would clip the sum of two ones.
 	ldax	phase
 	log	1.0,0.3125
 	exp	1.0,0
@@ -182,8 +183,8 @@ rd:	wrax	ADDR_PTR,0
 	sof	-1.0,0.5
 	log	1.0,0.3125
 	exp	1.0,0
-	rdax	fade,1.0
 	sof	1.0,-1.0
+	rdax	fade,1.0
 	mulx	tmp
 
 	; dry + fade * (repeat - dry) while a glitch runs. With no glitch, count

@@ -10,26 +10,27 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   how often the drift picks a new target, on average
-;   Control 2 (POT1)  Depth  delay swing as a fraction of Lag, squared taper
-;   Control 3 (POT2)  Lag    centre delay
+;   Control 2 (POT1)  Depth  delay swing, up to 70 % of Lag
+;   Control 3 (POT2)  Lag    centre delay, 2 ms to 24 ms
 ;
 ; The random targets come from a 24-bit Galois shift register. The FV-1 has
 ; no shift instruction, so a doubling and two masks do the shift. Each tick
 ; also restarts the clock at a random phase, so the next tick comes after
 ; half to all of a period.
 ;
-; Delay positions are in units of 512 samples (d / 512).
+; Delay positions are in units of 2048 samples (d / 2048), so the sub-sample
+; part of a position sits in its low 12 bits. ADDR_PTR takes d / 32768.
 
-	equ	LAG_MIN		0.0625		; 32 samples, 1 ms
-	equ	LAG_SPAN	0.5		; full Lag is 288 samples, 8.8 ms
-	equ	DEPTH_MAX	0.6		; swing at full Depth, as a fraction of Lag
+	equ	LAG_MIN		0.03125		; 64 samples, 2 ms
+	equ	LAG_SPAN	0.3525		; full Lag is 786 samples, 24 ms
+	equ	DEPTH_MAX	0.7		; swing at full Depth, as a fraction of Lag
 	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.623		; 0.05 Hz to 5 Hz
 	equ	K_LP		0.784		; one-pole lowpass at 8 kHz
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 	equ	WET_GAIN	1.122		; +1 dB matches the Arachnid's dry level
 
-	mem	bbd		512
+	mem	bbd		1400		; the longest delay is 786 * 1.7 = 1336 samples
 
 	equ	phase		REG0		; target clock phase, 0 to 0.5 per tick
 	equ	ratep		REG1
@@ -48,9 +49,12 @@
 	equ	diff		REG14
 	equ	lpin		REG15
 	equ	lpout		REG16
+	equ	onesmp		REG17		; one sample in ADDR_PTR units
 
 	skp	RUN,main
 	clr
+	or	0x000100
+	wrax	onesmp,0
 	or	0x5a3c96
 	wrax	rnd,0
 	wrax	phase,0
@@ -68,9 +72,7 @@ main:	ldax	ADCL
 
 	ldax	POT1
 	rdfx	depthp,K_POT
-	wrax	depthp,1.0
-	mulx	depthp
-	sof	DEPTH_MAX,0
+	wrax	depthp,DEPTH_MAX
 	wrax	depth,0
 
 	ldax	POT2
@@ -115,10 +117,10 @@ nob23:	ldax	tmp
 	and	0x1fffff
 	wrax	phase,0
 
-	; Two glide filters at about the tick rate: k = 4 pi f / 32768.
+	; Two glide filters at 1.5 times the tick rate: k = 3 pi f / 32768.
 glide:	ldax	r3
-	sof	0.04379,0
-	sof	0.04379,0
+	sof	0.0536,0
+	sof	0.0536,0
 	wrax	kglide,0
 	ldax	rnd
 	rdax	s1,-1.0
@@ -134,20 +136,20 @@ glide:	ldax	r3
 	mulx	depth
 	mulx	lag
 	rdax	lag,1.0
-	wrax	u,0.015625
+	wrax	u,0.0625
 	wrax	ADDR_PTR,0
 	rmpa	1.0
 	wrax	tap0,0
 	ldax	u
-	sof	1.0,0.001953125
-	sof	0.015625,0
+	sof	0.0625,0
+	rdax	onesmp,1.0
 	wrax	ADDR_PTR,0
 	rmpa	1.0
 	rdax	tap0,-1.0
 	wrax	diff,0
 	ldax	u
-	and	0x003fff
-	log	1.0,0.5625
+	and	0x000fff			; sub-sample part, times 2^-11
+	log	1.0,0.6875			; times 2^11
 	exp	1.0,0
 	mulx	diff
 	rdax	tap0,1.0

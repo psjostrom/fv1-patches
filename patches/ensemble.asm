@@ -9,31 +9,35 @@
 ; FV-1's 128 instructions.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   LFO speed
-;   Control 2 (POT1)  Depth  delay swing as a fraction of Lag, squared taper
-;   Control 3 (POT2)  Lag    centre delay of all three voices
+;   Control 1 (POT0)  Rate   0.1 Hz to 7.8 Hz, about 1.8 Hz at noon
+;   Control 2 (POT1)  Depth  delay swing, 0 to 73 % of Lag, squared taper
+;   Control 3 (POT2)  Lag    centre delay of all three voices, 1 ms to 11.8 ms,
+;                            6.4 ms at noon
 ;
-; Delay positions are in units of 512 samples (d / 512), so the sub-sample
-; part of a position sits in its low 14 bits. ADDR_PTR takes d / 32768.
+; The ranges are Julia's, so the same knob settings compare one voice with
+; three.
+;
+; Delay positions are in units of 1024 samples (d / 1024), so the sub-sample
+; part of a position sits in its low 13 bits. ADDR_PTR takes d / 32768.
 
-	equ	LAG_MIN		0.0625		; 32 samples, 1 ms
-	equ	LAG_SPAN	0.5		; full Lag is 288 samples, 8.8 ms
-	equ	DEPTH_MAX	0.3		; swing at full Depth, as a fraction of Lag
-	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
-	equ	RATE_SPAN	0.623		; 0.05 Hz to 5 Hz
+	equ	LAG_MIN		0.03125		; 32 samples, 1 ms
+	equ	LAG_SPAN	0.3471		; full Lag is 387 samples, 11.8 ms
+	equ	DEPTH_MAX	0.729		; swing at full Depth, as a fraction of Lag
+	equ	RATE_LO		0.2154		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
+	equ	RATE_SPAN	0.7061		; 0.1 Hz to 7.8 Hz
 	equ	K_LP		0.784		; one-pole lowpass at 8 kHz, like a BBD's filters
 	equ	K_POT		0.0005		; 60 ms knob smoothing
-	equ	OUT_GAIN	0.5		; three voices that partly cancel, at Julia's level
+	equ	OUT_GAIN	0.58		; three voices that partly cancel, at Julia's level at noon
 
-	mem	bbd		512
+	mem	bbd		700		; the longest delay is 387 * 1.729 = 669 samples
 
 	equ	phase		REG0		; LFO phase, 0 to 0.5 per cycle
 	equ	ratep		REG1
 	equ	depthp		REG2
 	equ	lagp		REG3
 	equ	depth		REG4
-	equ	lag		REG5		; centre delay, d / 512
-	equ	u		REG6		; read position of the current voice, d / 512
+	equ	lag		REG5		; centre delay, d / 1024
+	equ	u		REG6		; read position of the current voice, d / 1024
 	equ	tap0		REG7
 	equ	diff		REG8
 	equ	sum		REG9
@@ -87,20 +91,20 @@ main:	ldax	ADCL
 	mulx	depth
 	mulx	lag
 	rdax	lag,1.0
-	wrax	u,0.015625
+	wrax	u,0.03125
 	wrax	ADDR_PTR,0
 	rmpa	1.0
 	wrax	tap0,0
 	ldax	u
-	sof	1.0,0.001953125			; one sample later
-	sof	0.015625,0
+	sof	1.0,0.0009765625		; one sample later
+	sof	0.03125,0
 	wrax	ADDR_PTR,0
 	rmpa	1.0
 	rdax	tap0,-1.0
 	wrax	diff,0
 	ldax	u
-	and	0x003fff			; sub-sample part, times 2^-9
-	log	1.0,0.5625			; times 2^9, through log2 and back
+	and	0x001fff			; sub-sample part, times 2^-10
+	log	1.0,0.625			; times 2^10, through log2 and back
 	exp	1.0,0
 	mulx	diff
 	rdax	tap0,1.0
@@ -118,20 +122,20 @@ main:	ldax	ADCL
 	mulx	depth
 	mulx	lag
 	rdax	lag,1.0
-	wrax	u,0.015625
+	wrax	u,0.03125
 	wrax	ADDR_PTR,0
 	rmpa	1.0
 	wrax	tap0,0
 	ldax	u
-	sof	1.0,0.001953125
-	sof	0.015625,0
+	sof	1.0,0.0009765625
+	sof	0.03125,0
 	wrax	ADDR_PTR,0
 	rmpa	1.0
 	rdax	tap0,-1.0
 	wrax	diff,0
 	ldax	u
-	and	0x003fff
-	log	1.0,0.5625
+	and	0x001fff
+	log	1.0,0.625
 	exp	1.0,0
 	mulx	diff
 	rdax	tap0,1.0
@@ -150,20 +154,20 @@ main:	ldax	ADCL
 	mulx	depth
 	mulx	lag
 	rdax	lag,1.0
-	wrax	u,0.015625
+	wrax	u,0.03125
 	wrax	ADDR_PTR,0
 	rmpa	1.0
 	wrax	tap0,0
 	ldax	u
-	sof	1.0,0.001953125
-	sof	0.015625,0
+	sof	1.0,0.0009765625
+	sof	0.03125,0
 	wrax	ADDR_PTR,0
 	rmpa	1.0
 	rdax	tap0,-1.0
 	wrax	diff,0
 	ldax	u
-	and	0x003fff
-	log	1.0,0.5625
+	and	0x001fff
+	log	1.0,0.625
 	exp	1.0,0
 	mulx	diff
 	rdax	tap0,1.0
