@@ -10,8 +10,8 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   how often the drift picks a new target, on average
-;   Control 2 (POT1)  Depth  delay swing, up to 70 % of Lag
-;   Control 3 (POT2)  Lag    centre delay, 2 ms to 24 ms
+;   Control 2 (POT1)  Time   centre delay, 2 ms to 24 ms
+;   Control 3 (POT2)  Amount delay swing, up to 70 % of Time
 ;
 ; The random targets come from a 24-bit Galois shift register. The FV-1 has
 ; no shift instruction, so a doubling and two masks do the shift. Each tick
@@ -22,8 +22,8 @@
 ; part of a position sits in its low 12 bits. ADDR_PTR takes d / 32768.
 
 	equ	LAG_MIN		0.03125		; 64 samples, 2 ms
-	equ	LAG_SPAN	0.3525		; full Lag is 786 samples, 24 ms
-	equ	DEPTH_MAX	0.7		; swing at full Depth, as a fraction of Lag
+	equ	LAG_SPAN	0.3525		; full Time is 786 samples, 24 ms
+	equ	DEPTH_MAX	0.7		; swing at full Amount, as a fraction of Time
 	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.623		; 0.05 Hz to 5 Hz
 	equ	K_LP		0.784		; one-pole lowpass at 8 kHz
@@ -60,9 +60,9 @@
 	wrax	phase,0
 	wrax	s1,0
 	wrax	s2,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 main:	ldax	ADCL
@@ -70,12 +70,12 @@ main:	ldax	ADCL
 	wrax	lpin,1.0
 	wra	bbd,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,DEPTH_MAX
 	wrax	depth,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,1.0
 	sof	LAG_SPAN,LAG_MIN

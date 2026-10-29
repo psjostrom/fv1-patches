@@ -13,12 +13,13 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   0.1 Hz to 7.8 Hz, about 1.8 Hz at noon
-;   Control 2 (POT1)  Depth  delay swing, 0 to 73 % of Lag, squared taper
-;   Control 3 (POT2)  Lag    centre delay, 1 ms to 11.8 ms, 6.4 ms at noon
+;   Control 2 (POT1)  Time   centre delay, 1 ms to 11.8 ms, 6.4 ms at noon
+;   Control 3 (POT2)  Amount delay swing, 0 to 73 % of Time, squared taper
 ;
 ; A BBD sets its delay with a clock. An LFO swings the clock by a percentage,
-; so the delay swings by the same percentage of its length. Depth scales with
-; Lag here for the same reason, and a long Lag detunes more at the same Depth.
+; so the delay swings by the same percentage of its length. Amount scales with
+; Time here for the same reason, so turning Time up detunes more at the same
+; Amount.
 ;
 ; Fs is 32768 Hz. Delay positions are fractions of the 32768-sample delay
 ; memory, which is the format ADDR_PTR takes. At this Fs that fraction is
@@ -26,7 +27,7 @@
 
 	equ	LAG_MIN		1/1024		; 32 samples, 0.98 ms
 	equ	LAG_SPAN	0.010846	; noon is 6.4 ms, the centre delay of an EHX Small Clone
-	equ	DEPTH_MAX	0.729		; swing at full Depth, as a fraction of Lag
+	equ	DEPTH_MAX	0.729		; swing at full Amount, as a fraction of Time
 	equ	RATE_LO		0.2154		; (0.1 Hz / 10 Hz) ^ (1/3)
 	equ	RATE_SPAN	0.7061		; full Rate gives 10 Hz * (RATE_LO + RATE_SPAN) ^ 3 = 7.8 Hz
 	equ	K_LP		0.784		; one-pole lowpass at 8 kHz, like a BBD's filters
@@ -37,8 +38,8 @@
 
 	equ	phase		REG0		; LFO phase, 0 to 0.5 per cycle
 	equ	ratep		REG1
-	equ	depthp		REG2		; smoothed Depth knob
-	equ	lagp		REG3		; smoothed Lag knob
+	equ	depthp		REG2		; smoothed Amount knob
+	equ	lagp		REG3		; smoothed Time knob
 	equ	depth		REG4
 	equ	lag		REG5		; centre delay
 	equ	raddr		REG7		; read position
@@ -56,9 +57,9 @@
 	or	0x000100
 	wrax	onesmp,0
 	wrax	phase,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 main:	ldax	ADCL
@@ -66,14 +67,14 @@ main:	ldax	ADCL
 	wrax	lpin,1.0
 	wra	bbd,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,1.0
 	mulx	depthp
 	sof	DEPTH_MAX,0
 	wrax	depth,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,1.0
 	sof	LAG_SPAN,LAG_MIN

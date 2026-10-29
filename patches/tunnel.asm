@@ -1,7 +1,7 @@
 ; Tunnel: short loops that cycle into a drone, modelled on the Hologram
 ; Microcosm's Tunnel.
 ;
-; A loop of the last Lag milliseconds plays over and over. Each pass feeds
+; A loop of the last Time milliseconds plays over and over. Each pass feeds
 ; back through two diffusers and a lowpass, so the notes blur and darken into
 ; a drone, and new playing slowly replaces the old. A slow wander on the loop
 ; length keeps the drone moving. The program outputs only the loop. Mix at
@@ -9,22 +9,24 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   how fast the drone wanders, 0.05 Hz to 2 Hz
-;   Control 2 (POT1)  Depth  how long the loop holds: feedback from 50 % to
+;   Control 2 (POT1)  Time   loop length, 60 ms to 500 ms, exponential
+;   Control 3 (POT2)  Amount how long the loop holds: feedback from 50 % to
 ;                            99 %, which keeps a note for about a second at
 ;                            noon and many seconds at full
-;   Control 3 (POT2)  Lag    loop length, 60 ms to 500 ms, exponential
 ;
 ; The wander swings the loop length by 1 % with a sine, which bends the pitch
 ; of each pass a little. The feedback turns itself down as the loop gets loud,
 ; so a held drone settles below clipping.
 ;
 ; Delay positions are in units of 32768 samples, d / 32768, which is also
-; seconds, and ADDR_PTR takes them as they are. The sub-sample part is in the
-; low 8 bits, which fifteen exact doublings would scale, so this patch reads
-; the whole sample below instead: a 1 % swing moves the loop by at most
-; 1.6 samples per cycle, and the diffusers smooth the steps.
+; seconds, and ADDR_PTR takes them as they are. RMPA reads the whole sample
+; and ignores the sub-sample part in the low 8 bits. A read of the whole
+; sample alone would jump a sample each time the wander crosses one, which
+; adds a buzzy hash to bright playing on every pass. So the loop reads the
+; two samples around its position and blends them by the sub-sample part.
+; Fifteen exact doublings scale the sub-sample part up to a fraction.
 
-	equ	LOOP_LO		-0.2537		; loop = 2 ^ (16 * (LOOP_LO + LOOP_SPAN * Lag)) s:
+	equ	LOOP_LO		-0.2537		; loop = 2 ^ (16 * (LOOP_LO + LOOP_SPAN * Time)) s:
 	equ	LOOP_SPAN	0.1911		; 60 ms to 500 ms, 173 ms at noon
 	equ	FB_LO		0.5
 	equ	FB_SPAN		0.49
@@ -51,17 +53,23 @@
 	equ	env		REG8
 	equ	fbe		REG9
 	equ	lp		REG10
+	equ	pos		REG11		; where the loop reads, d / 32768
+	equ	fr		REG12		; minus the sub-sample part, 0 to -1
+	equ	tmp		REG13
+	equ	one		REG14		; one sample, 1 / 32768
 
 	skp	RUN,main
 	clr
 	wrax	phase,0
 	wrax	out,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
+	or	0x000100
+	wrax	one,0
 
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,FB_SPAN
 	sof	1.0,FB_LO
@@ -81,19 +89,22 @@ main:	ldax	POT1
 fbok:	mulx	fb
 	wrax	fbe,0
 
-	; The input and the darkened, diffused loop go back into the buffer.
+	; The input and the darkened, diffused loop go back into the buffer. The
+	; diffusers run at half level, because an allpass swings well past its
+	; input and would clip on loud, dense playing.
 	ldax	out
 	rdfx	lp,K_LP
-	wrax	lp,1.0
+	wrax	lp,0.5
 	rda	ap1#,K_AP
 	wrap	ap1,-K_AP
 	rda	ap2#,K_AP
 	wrap	ap2,-K_AP
 	mulx	fbe
+	sof	1.9999,0
 	rdax	ADCL,1.0
 	wra	buf,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,LOOP_SPAN
 	sof	1.0,LOOP_LO
@@ -121,12 +132,38 @@ fbok:	mulx	fb
 	mulx	lfo
 	sof	1.9999,0
 
-	; Read the loop at loop * (1 + WANDER * lfo), the whole sample below.
+	; Read the loop at loop * (1 + WANDER * lfo), between two samples.
 	sof	WANDER,0
 	mulx	loop
 	rdax	loop,1.0
-	wrax	ADDR_PTR,0
+	wrax	pos,1.0
+	wrax	ADDR_PTR,1.0
+	and	0x0000ff
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0
+	sof	-2.0,0				; x -32768
+	wrax	fr,0
 	rmpa	1.0
+	wrax	tmp,0				; the sample at pos
+	ldax	pos
+	rdax	one,1.0
+	wrax	ADDR_PTR,0
+	rmpa	-1.0				; minus the sample one further back
+	rdax	tmp,1.0
+	mulx	fr
+	rdax	tmp,1.0
 	wrax	out,WET_GAIN
 
 	wrax	DACL,1.0

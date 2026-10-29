@@ -1,25 +1,25 @@
 ; Dissolve: lo-fi crumble, modelled on the OBNE Parting's Dissolve.
 ;
-; Two things wear the sound down. A sample-and-hold lowers the sample rate,
-; so the sound turns grainy and gains metallic overtones. A tick clock
-; at the Lag length gives every tick a chance to drop out, and a dropout
-; mutes the sound for that tick with 3 ms fades. The program outputs only
-; the crumbled sound, so use Mix fully wet for the full effect. Mix at noon
-; keeps the dry signal under it, and the dropouts become dips.
+; Two things wear the sound down. A sample-and-hold lowers the sample rate, so
+; the sound turns grainy and gains metallic overtones. A tick clock with ticks
+; as long as Time sets gives every tick a chance to drop out, and a dropout
+; mutes the sound for that tick with 3 ms fades. The program outputs only the
+; crumbled sound, so use Mix fully wet for the full effect. Mix at noon keeps
+; the dry signal under it, and the dropouts become dips.
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   how often it drops out: none, 17 % of ticks at
 ;                            noon, 70 % at full
-;   Control 2 (POT1)  Depth  how crushed: the sample rate falls from 32 kHz to
-;                            1.5 kHz, exponential
-;   Control 3 (POT2)  Lag    tick length, so dropout length, 20 ms to 400 ms,
+;   Control 2 (POT1)  Time   tick length, so dropout length, 20 ms to 400 ms,
 ;                            exponential
+;   Control 3 (POT2)  Amount how crushed: the sample rate falls from 32 kHz to
+;                            1.5 kHz, exponential
 ;
 ; The dropouts come from a 24-bit Galois shift register, stepped every sample.
 
-	equ	DEC_LO		-0.0625		; hold step = 2 ^ (16 * (DEC_LO + DEC_SPAN * Depth)):
+	equ	DEC_LO		-0.0625		; hold step = 2 ^ (16 * (DEC_LO + DEC_SPAN * Amount)):
 	equ	DEC_SPAN	-0.2779		; 0.5, a new sample every sample, to 1.5 kHz
-	equ	TICK_LO		-0.6475		; tick step = 2 ^ (16 * (TICK_LO + TICK_SPAN * Lag)):
+	equ	TICK_LO		-0.6475		; tick step = 2 ^ (16 * (TICK_LO + TICK_SPAN * Time)):
 	equ	TICK_SPAN	-0.2701		; 20 ms ticks to 400 ms ticks
 	equ	CHANCE_MAX	0.7
 	equ	K_FADE		0.01		; 3 ms dropout fades
@@ -48,13 +48,13 @@
 	sof	0,0.999
 	wrax	gate,1.0
 	wrax	target,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 	; Sample and hold: take a new sample each time the clock wraps.
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,DEC_SPAN
 	sof	1.0,DEC_LO
@@ -94,7 +94,7 @@ nob23:	ldax	tmp
 	sof	CHANCE_MAX,0
 	wrax	chance,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,TICK_SPAN
 	sof	1.0,TICK_LO

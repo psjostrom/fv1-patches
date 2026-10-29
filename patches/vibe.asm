@@ -10,24 +10,25 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   lamp speed
-;   Control 2 (POT1)  Depth  intensity: how far the lamp swings the stages
-;   Control 3 (POT2)  Lag    how slowly the photocells recover after a flash
+;   Control 2 (POT1)  Time   how slowly the photocells recover after a flash
+;   Control 3 (POT2)  Amount intensity: how far the lamp swings the stages
 ;
 ; Each stage is H(z) = (a + 1/z) / (1 + a/z) with a = p - 1, and its 90-degree
 ; frequency is about p * 5215 Hz. The stages' p values sit at fixed ratios set
 ; by the Uni-Vibe's capacitors, computed in the EXP scale where an accumulator
 ; value of x means 2 ^ (16 x).
 
-	equ	CENTRE		-0.25		; log2(p) / 16 = -4 for the 15 nF stage, 330 Hz; full Depth reaches 1.5 kHz
-	equ	DEPTH_MAX	0.125		; full Depth swings the stages +- 2 octaves
+	equ	CENTRE		-0.25		; log2(p) / 16 = -4 for the 15 nF stage, 330 Hz; full Amount reaches 1.7 kHz
+	equ	DEPTH_LO	0.025		; swing = 16 * (DEPTH_LO + DEPTH_SPAN * Amount) octaves either way:
+	equ	DEPTH_SPAN	0.125		; +- 0.4 to +- 2.4 octaves
 	equ	STAGE2		-0.2419		; 220 nF: log2(15 / 220) / 16
 	equ	STAGE3		0.3125		; 470 pF: log2(15 / 0.47) / 16
 	equ	STAGE4		0.1044		; 4.7 nF: log2(15 / 4.7) / 16
 	equ	K_ATT		0.01		; photocell attack, about 3 ms
-	equ	REL_LO		-0.5022		; release k = 2 ^ (16 * (REL_LO + REL_SPAN * Lag))
-	equ	REL_SPAN	-0.1816		; 8 ms to 60 ms
-	equ	RATE_LO		0.215		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
-	equ	RATE_SPAN	0.673		; 0.1 Hz to 7 Hz
+	equ	REL_LO		-0.5022		; release k = 2 ^ (16 * (REL_LO + REL_SPAN * Time))
+	equ	REL_SPAN	-0.2469		; 8 ms to 124 ms
+	equ	RATE_LO		0.3496		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
+	equ	RATE_SPAN	0.673		; 0.43 Hz to 10.7 Hz
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 	equ	WET_GAIN	1.122		; +1 dB matches the Arachnid's dry level
 
@@ -59,17 +60,18 @@
 	clr
 	wrax	phase,0
 	wrax	cell,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
-	wrax	depthp,DEPTH_MAX
+	wrax	depthp,DEPTH_SPAN
+	sof	1.0,DEPTH_LO
 	wrax	depth,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,REL_SPAN
 	sof	1.0,REL_LO

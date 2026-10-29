@@ -1,27 +1,27 @@
 ; Glitch: random stutters that interrupt the dry signal, modelled on the OBNE
 ; Parting and the Hologram Microcosm's Interrupt.
 ;
-; A slice clock ticks at the Lag length. At each tick a glitch may fire. A
-; glitch replays the slice that just ended, several times in a row, and after
-; the first repeat each repeat may flip to reversed. Between glitches the
-; program passes the dry signal through, so Mix fully wet is the interrupt
-; effect. Mix below full also adds the Arachnid's analog dry, which doubles the
-; steady signal with the FV-1's slightly delayed copy and sounds a little
-; phasey.
+; A slice clock ticks once per slice, and Time sets the slice length. At each
+; tick a glitch may fire. A glitch replays the slice that just ended, several
+; times in a row, and after the first repeat each repeat may flip to reversed.
+; Between glitches the program passes the dry signal through, so Mix fully wet
+; is the interrupt effect. Mix below full also adds the Arachnid's analog dry,
+; which doubles the steady signal with the FV-1's slightly delayed copy and
+; sounds a little phasey.
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   how often a glitch fires, up to 2 per second
-;   Control 2 (POT1)  Depth  how wild: up to 8 repeats, and up to 60 % of
+;   Control 2 (POT1)  Time   slice length, 15 ms to 200 ms, exponential
+;   Control 3 (POT2)  Amount how wild: up to 8 repeats, and up to 60 % of
 ;                            repeats reversed
-;   Control 3 (POT2)  Lag    slice length, 15 ms to 200 ms, exponential
 ;
 ; Repeat k replays the slice k slices back, so the read moves back a whole
 ; slice each repeat. A reversed repeat reads (k - 1) slices plus twice the
 ; time into the slice. A repeat that would read past 0.55 s ends the glitch.
 
-	equ	SLICE_LO	-0.3787		; slice = 2 ^ (16 * (SLICE_LO + SLICE_SPAN * Lag)) seconds:
+	equ	SLICE_LO	-0.3787		; slice = 2 ^ (16 * (SLICE_LO + SLICE_SPAN * Time)) seconds:
 	equ	SLICE_SPAN	0.2336		; 15 ms to 200 ms, 55 ms at noon
-	equ	REV_MAX		0.6		; share of repeats reversed at full Depth
+	equ	REV_MAX		0.6		; share of repeats reversed at full Amount
 	equ	LIMIT		0.55		; seconds back, as d / 32768 at Fs = 32768
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 	equ	WET_GAIN	1.122		; +1 dB matches the Arachnid's dry level
@@ -53,9 +53,9 @@
 	wrax	rnd,0
 	wrax	phase,0
 	wrax	count,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 main:	ldax	ADCL
@@ -82,13 +82,13 @@ nob22:	ldax	rnd
 nob23:	ldax	tmp
 	wrax	rnd,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,REV_MAX
 	wrax	revp,0
 
 	; The slice length, and the phase step 0.5 / slice = 2 ^ (16 * (-1 - xs)).
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,SLICE_SPAN
 	sof	1.0,SLICE_LO

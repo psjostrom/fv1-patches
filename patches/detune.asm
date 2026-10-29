@@ -8,8 +8,8 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   a slow drift of the detune amount, 0.03 Hz to 3 Hz
-;   Control 2 (POT1)  Depth  detune, 0 to 50 cents sharp
-;   Control 3 (POT2)  Lag    delay before the shifted copy, 0 to 60 ms
+;   Control 2 (POT1)  Time   delay before the shifted copy, 0 to 60 ms
+;   Control 3 (POT2)  Amount detune, 0 to 50 cents sharp
 ;
 ; A pitch shifter reads a delay line slightly faster than it is written. The
 ; read point creeps towards the write point and must jump back a window
@@ -38,7 +38,7 @@
 	equ	ratep		REG2
 	equ	depthp		REG3
 	equ	lagp		REG4
-	equ	lagw		REG5		; Lag plus one window, d / 4096
+	equ	lagw		REG5		; Time plus one window, d / 4096
 	equ	u		REG6
 	equ	tap0		REG7
 	equ	diff		REG8
@@ -52,21 +52,21 @@
 	wrax	onesmp,0
 	wrax	phase,0
 	wrax	dphase,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 main:	ldax	ADCL
 	wra	buf,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,LAG_MAX
 	sof	1.0,0.4				; plus one window, 0.4 in d / 4096
 	wrax	lagw,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,0
 
@@ -87,7 +87,7 @@ main:	ldax	ADCL
 	sof	1.9999,-0.5
 	sof	1.9999,0
 
-	; Window phase step: Depth * (1 + DRIFT * drift) / 1.3, times the constants.
+	; Window phase step: Amount * (1 + DRIFT * drift) / 1.3, times the constants.
 	sof	DRIFT/1.3,1/1.3
 	mulx	depthp
 	sof	INC_K,0

@@ -8,8 +8,8 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   LFO speed
-;   Control 2 (POT1)  Depth  sweep width, up to 3 octaves either way
-;   Control 3 (POT2)  Lag    where the sweep sits, low to high
+;   Control 2 (POT1)  Time   where the sweep sits, low to high
+;   Control 3 (POT2)  Amount sweep width, up to 3 octaves either way
 ;
 ; Each stage is H(z) = (a + 1/z) / (1 + a/z), with a = p - 1. For small p the
 ; stage's 90-degree frequency is about p * 5215 Hz. The sweep is exponential:
@@ -17,8 +17,8 @@
 ; where an accumulator value of x means 2 ^ (16 x).
 
 	equ	CENTRE_LO	-0.3125		; log2(p) / 16 = -5, p = 0.031, 163 Hz
-	equ	CENTRE_SPAN	0.1875		; full Lag is log2(p) = -2, p = 0.25, 1.3 kHz
-	equ	DEPTH_MAX	0.1875		; full Depth sweeps +- 3 octaves, noon +- 1.5 like a Phase 90
+	equ	CENTRE_SPAN	0.1875		; full Time is log2(p) = -2, p = 0.25, 1.3 kHz
+	equ	DEPTH_MAX	0.1875		; full Amount sweeps +- 3 octaves, noon +- 1.5 like a Phase 90
 	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.623		; 0.05 Hz to 5 Hz
 	equ	K_POT		0.0005		; 60 ms knob smoothing
@@ -44,17 +44,17 @@
 	skp	RUN,main
 	clr
 	wrax	phase,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,DEPTH_MAX
 	wrax	depth,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,1.0
 	sof	CENTRE_SPAN,CENTRE_LO

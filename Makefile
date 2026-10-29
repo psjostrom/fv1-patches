@@ -4,11 +4,11 @@
 # with no patch keeps its old program. Patches in patches/ that are not in
 # PATCHES are kept and checked, but not flashed.
 
-PATCHES = julia juliatri detune juliasq reverse haze mosaic arp
+PATCHES = julia juliatri vibe phaser tremolo tremolotri harmonic harmonictri
 
 BANK = build/bank.bin
 
-$(BANK): banks/base.bin $(PATCHES:%=patches/%.asm)
+$(BANK): Makefile banks/base.bin $(PATCHES:%=patches/%.asm)
 	mkdir -p build
 	cp banks/base.bin $@
 	slot=0; for p in $(PATCHES); do asfv1 -q -b -p $$slot patches/$$p.asm $@ || exit 1; slot=$$((slot + 1)); done
@@ -19,8 +19,11 @@ check:
 docs:
 	python3 tools/guide.py
 
+gui:
+	python3 tools/flasher.py
+
 flash: check $(BANK)
 	ch341eeprom -s 24c32 -w $(BANK)
 	ch341eeprom -s 24c32 -V $(BANK)
 
-.PHONY: check docs flash
+.PHONY: check docs flash gui

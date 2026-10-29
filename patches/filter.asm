@@ -9,21 +9,21 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   LFO speed, 0.05 Hz to 5 Hz
-;   Control 2 (POT1)  Depth  LFO sweep, up to 2.5 octaves either way
-;   Control 3 (POT2)  Lag    how sluggishly the cutoff follows your picking:
+;   Control 2 (POT1)  Time   how sluggishly the cutoff follows your picking:
 ;                            5 ms, quacky, to 500 ms, slow blooms
+;   Control 3 (POT2)  Amount LFO sweep, up to 2.5 octaves either way
 ;
 ; The filter is a Chamberlin state-variable filter: hp = x - lp - q * bp,
 ; bp += f * hp, lp += f * bp, with f = 2 pi fc / Fs. The cutoff is set in the
-; EXP scale, where x means 2 ^ (16 x): log2(f) / 16 = centre + Depth * lfo +
+; EXP scale, where x means 2 ^ (16 x): log2(f) / 16 = centre + Amount * lfo +
 ; ENV_AMOUNT * envelope.
 
 	equ	CENTRE		-0.221		; f for 450 Hz
-	equ	DEPTH_MAX	0.156		; full Depth sweeps +- 2.5 octaves
+	equ	DEPTH_MAX	0.156		; full Amount sweeps +- 2.5 octaves
 	equ	ENV_AMOUNT	0.5		; an envelope of 0.3 opens it about 2.4 octaves
 	equ	DAMP		0.55		; q: the resonant peak is about 1 / q, +5 dB, so a hot low note does not clip
 	equ	IN_SCALE	0.4		; headroom for the resonant peak
-	equ	ENV_LO		-0.46		; follow k = 2 ^ (16 * (ENV_LO + ENV_SPAN * Lag)):
+	equ	ENV_LO		-0.46		; follow k = 2 ^ (16 * (ENV_LO + ENV_SPAN * Time)):
 	equ	ENV_SPAN	-0.4152		; 5 ms to 500 ms
 	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.623		; 0.05 Hz to 5 Hz
@@ -48,17 +48,17 @@
 	wrax	env,0
 	wrax	lp,0
 	wrax	bp,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,DEPTH_MAX
 	wrax	depth,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,ENV_SPAN
 	sof	1.0,ENV_LO

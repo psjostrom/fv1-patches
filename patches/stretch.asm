@@ -12,8 +12,8 @@
 ; Controls
 ;   Control 1 (POT0)  Rate   how fast the playhead crawls: 0.1 to 0.9 times
 ;                            real time, half speed at noon
-;   Control 2 (POT1)  Depth  how much of the stretch feeds back and smears
-;   Control 3 (POT2)  Lag    grain size, 40 ms to 400 ms, exponential
+;   Control 2 (POT1)  Time   grain size, 40 ms to 400 ms, exponential
+;   Control 3 (POT2)  Amount how much of the stretch feeds back and smears
 ;
 ; At speed s the playhead falls (1 - s) samples further behind each sample.
 ; Each grain reads from where the playhead was when it started, in whole
@@ -23,7 +23,7 @@
 	equ	SPEED_SPAN	0.8
 	equ	BEHIND_MIN	0.02		; seconds, as d / 32768 at Fs = 32768
 	equ	BEHIND_SPAN	0.88		; the jump back, from 0.9 s to 0.02 s
-	equ	INC_LO		-0.71		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Lag)):
+	equ	INC_LO		-0.71		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Time)):
 	equ	INC_SPAN	-0.2076		; 40 ms grains to 400 ms grains
 	equ	FB_MAX		0.75
 	equ	K_AP		0.6		; diffuser allpass coefficient
@@ -65,15 +65,15 @@
 	wrax	behind,1.0
 	wrax	offa,1.0
 	wrax	offb,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 	; Turn the feedback down once the stretch gets loud, so it settles below
 	; clipping: feedback * min(1, 2 * (0.65 - level)), never below zero. Below a
 	; level of 0.15 the feedback is untouched, so quiet tails hold.
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,FB_MAX
 	wrax	fb,0
@@ -97,7 +97,7 @@ fbok:	mulx	fb
 	rdax	ADCL,1.0
 	wra	buf,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,INC_SPAN
 	sof	1.0,INC_LO
