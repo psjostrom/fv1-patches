@@ -11,16 +11,16 @@
 ; Controls
 ;   Control 1 (POT0)  Rate   how often a new grain starts: grain length 600 ms
 ;                            down to 40 ms
-;   Control 2 (POT1)  Depth  scatter: how far each grain's start can stray from
-;                            Lag, up to 90 %
-;   Control 3 (POT2)  Lag    how far back the cloud reaches, exponential
+;   Control 2 (POT1)  Time   how far back the cloud reaches, exponential
+;   Control 3 (POT2)  Amount scatter: how far each grain's start can stray from
+;                            Time, up to 90 %
 ;
-; With no Depth every grain starts the same distance back, and the cloud is a
+; With no Amount every grain starts the same distance back, and the cloud is a
 ; plain delay with diffused repeats.
 
 	equ	INC_LO		-0.954		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Rate)):
 	equ	INC_SPAN	0.244		; 600 ms grains to 40 ms grains, 155 ms at noon
-	equ	REACH_LO	-0.29		; reach = 2 ^ (16 * (REACH_LO + REACH_SPAN * Lag)) seconds:
+	equ	REACH_LO	-0.29		; reach = 2 ^ (16 * (REACH_LO + REACH_SPAN * Time)) seconds:
 	equ	REACH_SPAN	0.218		; 40 ms to 450 ms, 134 ms at noon
 	equ	SCATTER_MAX	0.9
 	equ	FEEDBACK	0.4
@@ -58,15 +58,15 @@
 	wrax	fb,0
 	or	0x200000
 	wrax	phb,0				; grain B starts half a grain later
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,REACH_SPAN
 	sof	1.0,REACH_LO
 	exp	1.0,0
 	and	0x7fff00
 	wrax	offa,1.0
-	wrax	offb,0				; the first grains read from Lag, not from now
+	wrax	offb,0				; the first grains read from Time, not from now
 
 	; Turn the feedback down as the cloud gets loud, so it settles below
 	; clipping: FEEDBACK * (1 - 2 * level), never below zero.
@@ -111,12 +111,12 @@ nob22:	ldax	rnd
 nob23:	ldax	tmp
 	wrax	rnd,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,SCATTER_MAX
 	wrax	scat,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,REACH_SPAN
 	sof	1.0,REACH_LO

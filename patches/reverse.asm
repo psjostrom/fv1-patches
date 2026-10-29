@@ -9,15 +9,15 @@
 ; Controls
 ;   Control 1 (POT0)  Rate   playback speed in three zones: an octave down,
 ;                            normal, or an octave up, all reversed
-;   Control 2 (POT1)  Depth  repeats: how much of each grain feeds back
-;   Control 3 (POT2)  Lag    grain length, exponential
+;   Control 2 (POT1)  Time   grain length, exponential
+;   Control 3 (POT2)  Amount repeats: how much of each grain feeds back
 ;
 ; A grain that started q samples ago at speed s reads (1 + s) * q samples
 ; back. q counts whole samples, so the speeds 2 and 1 read whole samples, and
 ; the octave-down speed 0.5 reads every other position halfway between two
 ; samples, which the program averages.
 
-	equ	LEN_LO		-0.244		; grain = 2 ^ (16 * (LEN_LO + LEN_SPAN * Lag)) seconds: 67 ms
+	equ	LEN_LO		-0.244		; grain = 2 ^ (16 * (LEN_LO + LEN_SPAN * Time)) seconds: 67 ms
 	equ	LEN_SPAN	0.141		; to 320 ms, 146 ms at noon
 	equ	FB_MAX		0.7
 	equ	K_LP		0.6		; one-pole lowpass at 5 kHz on the repeats
@@ -55,12 +55,12 @@
 	wrax	out,0
 	or	0x200000
 	wrax	phb,0				; grain B starts half a grain later
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,FB_MAX
 	wrax	fb,0
@@ -85,7 +85,7 @@ fbok:	mulx	fb
 	wra	buf,0
 
 	; The phase step is 0.5 / length = 2 ^ (16 * (-1 - xlen)) per sample.
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,LEN_SPAN
 	sof	1.0,LEN_LO

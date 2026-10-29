@@ -8,22 +8,11 @@ The patches are written for the PedalPCB Arachnid v2. The Arachnid has three FV-
 
 [`docs/index.html`](docs/index.html) is the patch sheet: what each patch does, what every knob covers, three presets, and the sources for the numbers. [`docs/unused.html`](docs/unused.html) covers the patches that are not flashed. `make docs` writes both pages from the patches' own constants, so run it after changing a patch, a range or the Mode order.
 
-| Mode | Patch | Modelled on |
-|------|-------|-------------|
-| 1 | [Julia](patches/julia.asm) | Walrus Audio Julia |
-| 2 | [Ensemble](patches/ensemble.asm) | Dytronics Tri-Stereo Chorus |
-| 3 | [Warble](patches/warble.asm) | Fairfield Circuitry Shallow Water |
-| 4 | [Tape](patches/tape.asm) | Strymon Deco lag deck |
-| 5 | [Reverse](patches/reverse.asm) | reverse delay |
-| 6 | [Haze](patches/haze.asm) | Hologram Microcosm Haze, Chase Bliss Mood Slip |
-| 7 | [Mosaic](patches/mosaic.asm) | Hologram Microcosm Mosaic |
-| 8 | [Glitch](patches/glitch.asm) | OBNE Parting, Hologram Microcosm Interrupt |
+The Makefile's `PATCHES` line lists what is on the chip, in Mode order, and the patch sheet shows the same eight. Every other patch in `patches/` is kept, checked and shown on the shelf page.
 
-Not in use, kept and checked: [Phaser](patches/phaser.asm) (MXR Phase 90), [Vibe](patches/vibe.asm) (Shin-ei Uni-Vibe), [Flanger](patches/flanger.asm) (EHX Electric Mistress) and [Tremolo](patches/tremolo.asm) (Fender harmonic tremolo). The Makefile's `PATCHES` list decides what is flashed, in Mode order.
+Every patch uses the same controls. Control 1 is Rate, how fast or how often. Control 2 is Time, how long or how far back. Control 3 is Amount, how much. The patches on the chip output only their wet signal, so Mix at noon is the classic blend and Mix fully wet is the effect alone. Glitch, on the shelf, passes the dry signal itself and is meant for Mix fully wet. Each patch's header comment lists its ranges, and each value is an `equ` at the top of the file.
 
-Every patch uses the same controls. Control 1 is Rate, Control 2 is Depth, and Control 3 is Lag, which is always a time. Seven patches output only their wet signal, so Mix at noon is the classic blend and Mix fully wet is the effect alone. Glitch passes the dry signal itself and is meant for Mix fully wet. Each patch's header comment lists its ranges, and each value is an `equ` at the top of the file.
-
-All patches sit at Julia's wet level, which matched the dry level by ear on this Arachnid. Julia's `WET_GAIN` is +1 dB. To check a level, turn Depth to zero and switch Mix between fully dry and fully wet. Do not check it at Mix noon. There the wet and dry signals cancel at some frequencies, which sounds thinner whatever the levels are.
+All patches sit at Julia's wet level, which matched the dry level by ear on this Arachnid. Julia's `WET_GAIN` is +1 dB. To check a level, turn Amount to zero and switch Mix between fully dry and fully wet. Do not check it at Mix noon. There the wet and dry signals cancel at some frequencies, which sounds thinner whatever the levels are.
 
 ## Hardware
 
@@ -61,17 +50,21 @@ Run these commands from this repo. `~/.local/bin` must be on `PATH`. Run `pipx e
    ch341eeprom -v -s 24c32 -r banks/base.bin
    ```
 
-5. Build, flash and verify:
+5. Choose the eight patches and flash them:
 
    ```sh
-   make flash
+   make gui
    ```
 
-   `make flash` first runs the simulator check. It then builds `build/bank.bin` from `banks/base.bin` with each patch in its slot. It writes the image to the chip and reads the chip back to verify the write.
+   This opens the Arachnid site at http://localhost:8737, with two tabs. Flash lists every patch by category. Drag a patch into one of the eight Mode slots, or pick a Mode in the patch's menu. Select a patch or a slot to read and rate it. On the chip shows the eight patches on the chip. Every patch card has a 1 to 5 star rating and a notes box, saved to `notes.json`, so every card shows the same notes.
+
+   Flash builds `build/bank.bin` from `banks/base.bin` with each patch in its slot, writes the chip, verifies it, and reads it back. The new order then goes into the Makefile's `PATCHES` line, and the patch sheet in `docs/` is rewritten. The site refuses a chip that reads as one repeated byte, because that is a missing chip or a blank one. Stop it with Ctrl-C.
+
+   `make flash` does the same from the terminal with the order in the Makefile. It runs the full simulator check first, which takes over 20 minutes.
 6. Put the chip back in the pedal with the notch facing the same way as before.
 
 To restore the chip to how it was, run `ch341eeprom -s 24c32 -w banks/base.bin`.
 
 ## Adding a patch
 
-Write an `.asm` file in `patches/` and add its name to `PATCHES` in the `Makefile`. Its place in the list is its Mode position. Then run `make check`. `tools/fv1sim.py` runs the assembled machine code with the FV-1's fixed-point rules, because a wrong sign or scale on the FV-1 is only audible after a chip swap. The checks for a new patch go in that file.
+Write an `.asm` file in `patches/`, and give it an entry in `tools/guide.py`, which the patch sheet and the site read. Then run `make check`. `tools/fv1sim.py` runs the assembled machine code with the FV-1's fixed-point rules, because a wrong sign or scale on the FV-1 is only audible after a chip swap. The checks for a new patch go in that file.

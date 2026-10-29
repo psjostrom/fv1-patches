@@ -12,13 +12,13 @@
 ; Controls
 ;   Control 1 (POT0)  Rate   how fast it steps: a step every 400 ms down to
 ;                            every 60 ms, about 155 ms at noon
-;   Control 2 (POT1)  Depth  how much it repeats: feedback up to 60 %
-;   Control 3 (POT2)  Lag    how far back the grains reach, 0 to 150 ms
+;   Control 2 (POT1)  Time   how far back the grains reach, 0 to 150 ms
+;   Control 3 (POT2)  Amount how much it repeats: feedback up to 60 %
 ;
 ; Grain A alternates the root and the octave, and grain B always plays the
 ; fifth, which makes the pattern root, fifth, octave, fifth. A grain at speed s
 ; that started q samples ago reads lag + (s - 1)(len - q) back, so it begins
-; (s - 1) * len further back and ends at Lag. Grain A keeps (s - 1) / 2, 0 or
+; (s - 1) * len further back and ends at Time. Grain A keeps (s - 1) / 2, 0 or
 ; 0.5, so it fits in a register, and doubles it exactly when used. The fifth's
 ; read position lands halfway between samples on odd steps, where the program
 ; averages the two samples either side.
@@ -66,12 +66,12 @@
 	wrax	ka,0
 	or	0x200000
 	wrax	phb,0				; grain B starts half a grain later
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,FB_MAX
 	wrax	fb,0
@@ -95,7 +95,7 @@ fbok:	mulx	fb
 	rdax	ADCL,1.0
 	wra	buf,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,LAG_MAX
 	and	0x7fff00

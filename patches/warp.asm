@@ -11,10 +11,10 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   0.1 Hz to 7.8 Hz, about 1.8 Hz at noon, like Julia
-;   Control 2 (POT1)  Depth  delay swing, 0 to 73 % of 7 ms, squared taper
-;   Control 3 (POT2)  Lag    how far the fall lags behind the rise: from even
+;   Control 2 (POT1)  Time   how far the fall lags behind the rise: from even
 ;                            (half the cycle each way) to a rise in a tenth of
 ;                            the cycle and a fall over the rest
+;   Control 3 (POT2)  Amount delay swing, 0 to 73 % of 7 ms, squared taper
 ;
 ; The skewed wave rises as phase / a while phase < a, then falls as
 ; (1 - phase) / (1 - a). The divisions go through log2 and back: 1 / (16 a) =
@@ -23,7 +23,7 @@
 ; Delay positions are in units of 1024 samples (d / 1024).
 
 	equ	CENTRE		0.2236		; 229 samples, 7 ms, in d / 1024
-	equ	DEPTH_MAX	0.729		; swing at full Depth, as a fraction of 7 ms
+	equ	DEPTH_MAX	0.729		; swing at full Amount, as a fraction of 7 ms
 	equ	SKEW_MAX	0.4		; the rise shrinks from half the cycle to a tenth
 	equ	RATE_LO		0.2154		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.7061		; 0.1 Hz to 7.8 Hz
@@ -52,9 +52,9 @@
 	skp	RUN,main
 	clr
 	wrax	phase,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 main:	ldax	ADCL
@@ -62,15 +62,15 @@ main:	ldax	ADCL
 	wrax	lpin,1.0
 	wra	bbd,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,1.0
 	mulx	depthp
 	sof	DEPTH_MAX,0
 	wrax	depth,0
 
-	; a = 0.5 - SKEW_MAX * Lag, and the two scaled reciprocals.
-	ldax	POT2
+	; a = 0.5 - SKEW_MAX * Time, and the two scaled reciprocals.
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,-SKEW_MAX
 	sof	1.0,0.5

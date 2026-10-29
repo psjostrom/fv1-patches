@@ -10,12 +10,12 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   fragment rate: grain length 400 ms down to 50 ms
-;   Control 2 (POT1)  Depth  cascade: how much feeds back into more octaves
-;   Control 3 (POT2)  Lag    how far back the fragments start, 0 to 400 ms
+;   Control 2 (POT1)  Time   how far back the fragments start, 0 to 400 ms
+;   Control 3 (POT2)  Amount cascade: how much feeds back into more octaves
 ;
-; A double-speed grain that started q samples ago reads (start - q) back, so
-; it begins a grain length plus Lag behind and ends at Lag. A half-speed grain
-; reads (Lag + q / 2) back. That lands halfway between samples on odd q, where
+; A double-speed grain that started q samples ago reads (start - q) back, so it
+; begins a grain length plus Time back and ends Time back. A half-speed grain
+; reads (Time + q / 2) back. That lands halfway between samples on odd q, where
 ; the program averages the two samples.
 
 	equ	LEN_LO		-0.0826		; grain = 2 ^ (16 * (LEN_LO + LEN_SPAN * Rate)) seconds:
@@ -58,12 +58,12 @@
 	wrax	out,0
 	or	0x200000
 	wrax	phb,0				; grain B starts half a grain later
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
-main:	ldax	POT1
+main:	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,FB_MAX
 	wrax	fb,0
@@ -87,7 +87,7 @@ fbok:	mulx	fb
 	rdax	ADCL,1.0
 	wra	buf,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,LAG_MAX
 	and	0x7fff00

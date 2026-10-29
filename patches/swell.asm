@@ -8,20 +8,20 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   shimmer speed, 0.1 Hz to 5 Hz
-;   Control 2 (POT1)  Depth  shimmer depth, up to 30 % of a 6 ms delay
-;   Control 3 (POT2)  Lag    how long a note takes to bloom, 60 ms to 2 s
+;   Control 2 (POT1)  Time   how long a note takes to bloom, 60 ms to 2 s
+;   Control 3 (POT2)  Amount shimmer depth, up to 30 % of a 6 ms delay
 ;
 ; A note starts when a fast envelope (3 ms) jumps above twice a slow envelope
 ; (100 ms). The swell holds at zero while the fast envelope stays that high,
 ; about 70 ms, which covers the pick attack. It then rises as
-; gain = 1 - e^(-t / Lag), and the program plays gain squared, which starts
+; gain = 1 - e^(-t / Time), and the program plays gain squared, which starts
 ; gentler, the way a bowed note does.
 ;
 ; Delay positions are in units of 1024 samples (d / 1024).
 
 	equ	CENTRE		0.192		; 197 samples, 6 ms, in d / 1024
-	equ	DEPTH_MAX	0.3		; shimmer swing at full Depth, as a fraction of 6 ms
-	equ	BLOOM_LO	-0.684		; rise k = 2 ^ (16 * (BLOOM_LO + BLOOM_SPAN * Lag)):
+	equ	DEPTH_MAX	0.3		; shimmer swing at full Amount, as a fraction of 6 ms
+	equ	BLOOM_LO	-0.684		; rise k = 2 ^ (16 * (BLOOM_LO + BLOOM_SPAN * Time)):
 	equ	BLOOM_SPAN	-0.316		; 60 ms to 2 s, the slowest the EXP scale reaches
 	equ	K_FAST		0.01		; 3 ms envelope
 	equ	K_SLOW		0.0003		; 100 ms envelope
@@ -53,9 +53,9 @@
 	wrax	gain,0
 	wrax	fast,0
 	wrax	slow,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 main:	ldax	ADCL
@@ -75,7 +75,7 @@ main:	ldax	ADCL
 	wrax	gain,0
 
 	; The swell rises towards 1 at kbloom per sample.
-rise:	ldax	POT2
+rise:	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,BLOOM_SPAN
 	sof	1.0,BLOOM_LO
@@ -88,7 +88,7 @@ rise:	ldax	POT2
 	rdax	gain,1.0
 	wrax	gain,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,DEPTH_MAX
 	wrax	depth,0

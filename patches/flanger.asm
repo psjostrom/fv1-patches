@@ -8,15 +8,15 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   LFO speed, slow enough for long ambient sweeps
-;   Control 2 (POT1)  Depth  delay swing as a fraction of Lag. All knobs at
+;   Control 2 (POT1)  Time   centre delay, the flanger's Manual control
+;   Control 3 (POT2)  Amount delay swing as a fraction of Time. All knobs at
 ;                            noon sweep 1.9 ms to 4.7 ms, like a Mistress.
-;   Control 3 (POT2)  Lag    centre delay, the flanger's Manual control
 ;
 ; Delay positions are in units of 512 samples (d / 512).
 
 	equ	LAG_MIN		0.03125		; 16 samples, 0.5 ms
-	equ	LAG_SPAN	0.3535		; full Lag is 197 samples, 6 ms
-	equ	DEPTH_MAX	0.85		; swing at full Depth, as a fraction of Lag
+	equ	LAG_SPAN	0.3535		; full Time is 197 samples, 6 ms
+	equ	DEPTH_MAX	0.85		; swing at full Amount, as a fraction of Time
 	equ	RATE_LO		0.126		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.543		; 0.02 Hz to 3 Hz
 	equ	FEEDBACK	0.35		; low notes peak at 1 / (1 - 0.35) = 1.5 times
@@ -42,9 +42,9 @@
 	clr
 	wrax	phase,0
 	wrax	fb,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 main:	ldax	ADCL
@@ -53,12 +53,12 @@ main:	ldax	ADCL
 	wrax	lpin,1.0
 	wra	bbd,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,DEPTH_MAX
 	wrax	depth,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,1.0
 	sof	LAG_SPAN,LAG_MIN

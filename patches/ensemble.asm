@@ -10,9 +10,9 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   0.1 Hz to 7.8 Hz, about 1.8 Hz at noon
-;   Control 2 (POT1)  Depth  delay swing, 0 to 73 % of Lag, squared taper
-;   Control 3 (POT2)  Lag    centre delay of all three voices, 1 ms to 11.8 ms,
+;   Control 2 (POT1)  Time   centre delay of all three voices, 1 ms to 11.8 ms,
 ;                            6.4 ms at noon
+;   Control 3 (POT2)  Amount delay swing, 0 to 73 % of Time, squared taper
 ;
 ; The ranges are Julia's, so the same knob settings compare one voice with
 ; three.
@@ -21,8 +21,8 @@
 ; part of a position sits in its low 13 bits. ADDR_PTR takes d / 32768.
 
 	equ	LAG_MIN		0.03125		; 32 samples, 1 ms
-	equ	LAG_SPAN	0.3471		; full Lag is 387 samples, 11.8 ms
-	equ	DEPTH_MAX	0.729		; swing at full Depth, as a fraction of Lag
+	equ	LAG_SPAN	0.3471		; full Time is 387 samples, 11.8 ms
+	equ	DEPTH_MAX	0.729		; swing at full Amount, as a fraction of Time
 	equ	RATE_LO		0.2154		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.7061		; 0.1 Hz to 7.8 Hz
 	equ	K_LP		0.784		; one-pole lowpass at 8 kHz, like a BBD's filters
@@ -47,9 +47,9 @@
 	skp	RUN,main
 	clr
 	wrax	phase,0
-	ldax	POT1
-	wrax	depthp,0
 	ldax	POT2
+	wrax	depthp,0
+	ldax	POT1
 	wrax	lagp,0
 
 main:	ldax	ADCL
@@ -57,14 +57,14 @@ main:	ldax	ADCL
 	wrax	lpin,1.0
 	wra	bbd,0
 
-	ldax	POT1
+	ldax	POT2
 	rdfx	depthp,K_POT
 	wrax	depthp,1.0
 	mulx	depthp
 	sof	DEPTH_MAX,0
 	wrax	depth,0
 
-	ldax	POT2
+	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,1.0
 	sof	LAG_SPAN,LAG_MIN
