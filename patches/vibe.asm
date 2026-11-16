@@ -27,8 +27,8 @@
 	equ	K_ATT		0.01		; photocell attack, about 3 ms
 	equ	REL_LO		-0.5022		; release k = 2 ^ (16 * (REL_LO + REL_SPAN * Time))
 	equ	REL_SPAN	-0.2469		; 8 ms to 124 ms
-	equ	RATE_LO		0.3496		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
-	equ	RATE_SPAN	0.673		; 0.43 Hz to 10.7 Hz
+	equ	RATE_LO		0.3503		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
+	equ	RATE_SPAN	0.5969		; 0.43 Hz to 8.5 Hz
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 	equ	WET_GAIN	1.122		; +1 dB matches the Arachnid's dry level
 

@@ -12,16 +12,21 @@ index.html is published inside a page skeleton, so it carries no <html> or
 Run it with `make docs`.
 """
 import html
+import itertools
 import math
 import re
 
 FS = 32768
 EXP = lambda x: 2.0 ** (16 * x)  # the FV-1's EXP scale
 
-# The shelf's categories, in the order the shelf shows them. Every patch names
-# one of them as its group.
-GROUPS = ('Grain clouds', 'Glitch and cut-up', 'Freezes and drones', 'Pitch',
-          'Chorus and vibrato', 'Phase, flange and tremolo', 'Swells and filters')
+# The categories, in the order the shelf shows them. Every patch names one of
+# them as its group, and both pages head their patches by group. The three
+# modulation groups are named for what the LFO moves.
+GROUPS = ('Grain clouds', 'Glitch and cut-up', 'Freezes and drones', 'Pitch shift',
+          'Pitch modulation', 'Phase modulation', 'Volume modulation', 'Swells and filters')
+
+# A note under a group's heading.
+NOTES = {'Grain clouds': 'The FV-1 has one second of memory and 128 instructions per sample, so these keep to two grains at a time. Each grain replays a slice of the last second, faded in and out so the slices never click.'}
 
 
 def consts(name):
@@ -52,7 +57,11 @@ def secs(t):
 
 
 def rate(c, p):
-    return 10 * (c['RATE_LO'] + c['RATE_SPAN'] * p) ** 3
+    return c.get('RATE_HZ', 10) * (c['RATE_LO'] + c['RATE_SPAN'] * p) ** 3
+
+
+# Slicer's patterns, in the order its Time knob picks them.
+SLICES = ('dotted eighths', 'gallop', 'reverse gallop', '3-3-2', 'son clave', 'bossa clave', 'funk', 'stutter')
 
 
 def clock(h):
@@ -82,7 +91,27 @@ def patches():
     ca, un, sc = consts('catch'), consts('undertow'), consts('scramble')
     sl, su, eb = consts('splinter'), consts('stutter'), consts('ebb')
     br, me = consts('brake'), consts('melt')
-    tt, vt, vtt = consts('harmonictri'), consts('tremolo'), consts('tremolotri')
+    tt, vt, vtt, si = consts('harmonictri'), consts('tremolo'), consts('tremolotri'), consts('slicer')
+    ra = consts('ratchet')
+
+    def momentum(key, name, what, loud, corner):
+        c = consts(key)
+        return dict(key=key, group='Volume modulation', name=name, kind='Tremolo that rides your dynamics', bench="EQD Night Wire's Attack mode",
+             what=what,
+             mix='fully wet is the full effect. Less Mix blends steady dry signal back in, which makes it shallower.',
+             knobs=[('Rate', 'speed in silence', lambda p: hz(rate(c, p))),
+                    ('Amount', 'how far the volume dips', lambda p: pct(c['DEPTH_LO'] + c['DEPTH_SPAN'] * p)),
+                    ('Time', loud, lambda p: 'no bend' if abs(p - 0.5) < 0.01 else '%.1fx %s' % (2 ** abs(4 * (p - 0.5)), 'faster' if p > 0.5 else 'slower'))],
+             presets=[('Spinning coin', 12, 15, 15.5, 17), ('Bouncing ball', 13, 16, 8, 17), ('Breathing', 11, 13, 14, 17)],
+             corner=corner(c))
+
+    # The level bend is none where LVL_C * log2(level) / 16 + LVL_LO is 0 and full where it is 1/4.
+    below = lambda c, x: 20 * math.log10(2) * 16 * (c['LVL_LO'] - x) / c['LVL_C']
+    level = lambda key, name: momentum(key, name,
+        'A loud note bends the tremolo speed, and the speed glides back to Rate as the note fades. Right of noon, a loud note runs fast and winds down like a spinning coin. Left of noon, a loud note runs slow and speeds up as it fades, like a ball bouncing to rest. Noon is a steady tremolo.',
+        'speed of a loud note',
+        lambda c: "The bend follows the input's peak level with a 170 ms release. It starts %.0f dB below clipping and is full %.0f dB below clipping. Those two levels are a starting point for a guitar, not measured on the pedal. The Night Wire's Attack mode only speeds the tremolo up. Momentum can also slow it down." % (below(c, 0), below(c, 0.25)))
+
     odds = lambda q, never='none', every='every slice': never if q == 0 else every if q > 0.99 else '1 in %.0f' % (1 / q)
     # Wow from a sine of amplitude SWING_MAX * 2048 samples at WOW_INC: the
     # cubic sine's steepest slope is 1.5 times its triangle's.
@@ -94,7 +123,7 @@ def patches():
     # The LFO gain before clipping is 2 ^ (4 Time ^ 2), 1 to 16.
     wave = lambda rest, mid: lambda p: rest if 2 ** (4 * p * p) < 1.5 else 'square' if 2 ** (4 * p * p) >= 8 else mid
     every = [
-        dict(key='julia', group='Chorus and vibrato', name='Julia Sine', kind='Chorus / vibrato', bench='Walrus Audio Julia',
+        dict(key='julia', group='Pitch modulation', name='Julia Sine', kind='Chorus / vibrato', bench='Walrus Audio Julia',
              what='One bucket-brigade-style voice, darkened by 8 kHz filters. Amount scales with Time the way a BBD clock does, so turning Time up detunes more.',
              mix="this is the Julia's D-C-V knob. Noon is chorus, fully wet is vibrato.",
              knobs=[('Rate', '', lambda p: hz(rate(j, p))),
@@ -102,7 +131,7 @@ def patches():
                     ('Time', 'centre delay', lambda p: ms((j['LAG_MIN'] + j['LAG_SPAN'] * p) * 1000))],
              presets=[('Slow lush chorus', 9, 13, 12, 12), ('Small Clone wobble', 11, 14, 12, 12), ('Seasick vibrato', 13, 13, 10, 17)],
              corner="Amount and Time are the Julia's Depth and Lag knobs. Time at noon is the centre delay of an EHX Small Clone. The Julia's sine/triangle switch has no place on the Arachnid, so this patch uses a sine."),
-        dict(key='ensemble', group='Chorus and vibrato', name='Ensemble', kind='Three-voice chorus', bench='Dytronics Tri-Stereo Chorus',
+        dict(key='ensemble', group='Pitch modulation', name='Ensemble', kind='Three-voice chorus', bench='Dytronics Tri-Stereo Chorus',
              what='Three delay voices with LFOs 120° apart. One voice is always rising, one falling and one turning, so the sum shimmers without one obvious wobble.',
              mix='noon is the ensemble blend. Fully wet is a dense three-way detune.',
              knobs=[('Rate', '', lambda p: hz(rate(e, p))),
@@ -110,7 +139,7 @@ def patches():
                     ('Time', 'centre delay', lambda p: ms((e['LAG_MIN'] + e['LAG_SPAN'] * p) * 2 * d512))],
              presets=[('Slow shimmer', 9, 13, 12, 12), ('Full ensemble', 11, 14, 12, 12), ('Three-way vibrato', 13, 13, 10, 17)],
              corner="Ensemble uses Julia's ranges, and its presets sit at the same knob positions as Julia Sine's, so you can A/B one voice against three. At no Amount the three voices line up and come out about 3 dB louder than Julia. The Tri-Chorus sweeps its voices with sines. Three sine shapers do not fit in the FV-1's 128 instructions, so these voices use triangles. The Arachnid is mono, so the Tri-Chorus's stereo spread is summed."),
-        dict(key='warble', group='Chorus and vibrato', name='Warble', kind='Random drift', bench='Fairfield Circuitry Shallow Water',
+        dict(key='warble', group='Pitch modulation', name='Warble', kind='Random drift', bench='Fairfield Circuitry Shallow Water',
              what='Picks random pitch targets at random intervals and glides between them. Nothing repeats, so the ear never learns a cycle.',
              mix='noon is a seasick chorus. Fully wet is a drifting vibrato.',
              knobs=[('Rate', 'average gap between targets', lambda p: secs(0.75 / rate(w, p))),
@@ -118,7 +147,7 @@ def patches():
                     ('Time', 'centre delay', lambda p: ms((w['LAG_MIN'] + w['LAG_SPAN'] * p) * 4 * d512))],
              presets=[('Detuned wash', 10, 12, 12, 14), ('Old record', 8, 14, 13, 17), ('Nervous drift', 14, 10, 11, 12)],
              corner='The Shallow Water has a separate Damp knob for the glide. Here the glide follows Rate. Its lowpass gate is left out.'),
-        dict(key='tape', group='Chorus and vibrato', name='Tape', kind='Wow and flutter', bench='Strymon Deco lag deck',
+        dict(key='tape', group='Pitch modulation', name='Tape', kind='Wow and flutter', bench='Strymon Deco lag deck',
              what='A playback head that wavers: slow wow on the Rate knob, plus a fixed 7 Hz capstan flutter, through two 5 kHz lowpass stages for worn tape. The swing is a fixed number of milliseconds, so turning Time up doubles the guitar without more wobble.',
              mix='noon doubles the guitar with a wavering copy. Fully wet is a warped record.',
              knobs=[('Rate', 'wow speed', lambda p: hz(rate(t, p))),
@@ -142,7 +171,7 @@ def patches():
                     ('Time', 'how far back it reaches', lambda p: ms(EXP(hz_['REACH_LO'] + hz_['REACH_SPAN'] * p) * 1000))],
              presets=[('Slow wash', 10, 14, 13, 14), ('Grain fog', 13, 16, 15, 12), ('Smeared echo', 8, 9, 14, 12)],
              corner='With no Amount, every grain starts the same distance back, and Haze is a plain delay with smeared repeats. The feedback is fixed at 40 %.'),
-        dict(key='mosaic', group='Pitch', name='Mosaic', kind='Octave fragments', bench='Hologram Microcosm Mosaic',
+        dict(key='mosaic', group='Pitch shift', name='Mosaic', kind='Octave fragments', bench='Hologram Microcosm Mosaic',
              what='One grain plays the recent past at double speed, an octave up, and the other at half speed, an octave down. They trade off, so you hear octave-up and octave-down fragments of what you just played. Amount feeds them back, and each pass shifts them into wider octaves.',
              mix='noon sets the fragments around the guitar. Fully wet is the fragments alone.',
              knobs=[('Rate', 'fragment length', lambda p: ms(EXP(mo['LEN_LO'] + mo['LEN_SPAN'] * p) * 1000)),
@@ -158,7 +187,7 @@ def patches():
                     ('Time', 'slice length', lambda p: ms(EXP(g['SLICE_LO'] + g['SLICE_SPAN'] * p) * 1000))],
              presets=[('Sparse interruptions', 11, 13, 11, 17), ('Tape stutter', 13, 10, 14, 17), ('Broken loop', 15, 16, 9, 17)],
              corner='The Parting picks what enters its delay at random and adds octave glitches. This patch keeps to random stutters and reversals. A glitch ends early once a repeat would read past 0.55 s, so long slices repeat fewer times.'),
-        dict(key='phaser', group='Phase, flange and tremolo', name='Phaser', kind='Four-stage phaser', bench='MXR Phase 90, script logo',
+        dict(key='phaser', group='Phase modulation', name='Phaser', kind='Four-stage phaser', bench='MXR Phase 90, script logo',
              what="Four allpass stages with a triangle LFO and no feedback, like the script-logo Phase 90. The notches sit at 0.41 and 2.41 times the stage frequency.",
              mix='noon gives the two classic notches. Fully wet is a subtle phase vibrato.',
              knobs=[('Rate', '', lambda p: hz(rate(ph, p))),
@@ -166,7 +195,7 @@ def patches():
                     ('Time', 'stage frequency at centre', lambda p: '%.0f Hz' % stage(ph['CENTRE_LO'] + ph['CENTRE_SPAN'] * p))],
              presets=[('Slow swirl', 8, 13, 11, 12), ('Phase 90 classic', 12, 12, 12, 12), ('Phase vibrato', 13, 14, 13, 17)],
              corner="The Phase 90's lowest notches, with its FETs off, sit at 58 and 341 Hz. Noon covers about the same sweep as a Phase 90."),
-        dict(key='vibe', group='Phase, flange and tremolo', name='Vibe', kind='Lamp throb', bench='Shin-ei Uni-Vibe',
+        dict(key='vibe', group='Phase modulation', name='Vibe', kind='Lamp throb', bench='Shin-ei Uni-Vibe',
              what="Four stages share one lamp but sit far apart, set by the Uni-Vibe's 15 nF, 220 nF, 470 pF and 4.7 nF capacitors. The lamp flashes in short peaks, and the photocells react fast and recover slowly. That uneven pull is the throb.",
              mix="noon is the Uni-Vibe's chorus mode. Fully wet is its vibrato mode.",
              knobs=[('Rate', 'lamp speed', lambda p: hz(rate(vi, p))),
@@ -174,7 +203,7 @@ def patches():
                     ('Time', 'photocell recovery', lambda p: ms(1000 / (EXP(vi['REL_LO'] + vi['REL_SPAN'] * p) * FS)))],
              presets=[('Slow throb', 8, 11, 17, 12), ('Chorus mode', 10, 10, 14, 12), ('Vibrato mode', 12, 11, 13, 17)],
              corner='With Time turned up the photocells never fully recover between flashes, so the sweep hangs near its bright top and dips in short throbs, more so at faster Rates. That is how real photocells behave.'),
-        dict(key='flanger', group='Phase, flange and tremolo', name='Flanger', kind='Slow jet', bench='EHX Electric Mistress',
+        dict(key='flanger', group='Phase modulation', name='Flanger', kind='Slow jet', bench='EHX Electric Mistress',
              what="A very short delay with 35 % feedback and a triangle sweep slow enough for long ambient passes. Time is the flanger's Manual control.",
              mix='noon is the jet sweep. Fully wet is a resonant vibrato.',
              knobs=[('Rate', 'one sweep takes', lambda p: secs(1 / rate(fl, p))),
@@ -182,39 +211,60 @@ def patches():
                     ('Time', 'centre delay', lambda p: ms((fl['LAG_MIN'] + fl['LAG_SPAN'] * p) * d512))],
              presets=[('Glacial sweep', 7.5, 14, 11, 12), ('Mistress classic', 10, 12, 12, 12), ('Filter matrix', 7, 7, 14, 12)],
              corner="All knobs at noon sweep 1.9 to 4.7 ms, close to a Mistress's 0.8 to 6 ms at full depth. The Mistress's Color knob sets the feedback. Here the feedback is fixed. With no Amount, Time sets a fixed comb, like the Mistress's Filter Matrix mode."),
-        dict(key='harmonic', group='Phase, flange and tremolo', name='Harmonic Tremolo Sine', kind='Low and high bands in turn', bench='Fender brownface, Strymon Flint',
+        dict(key='harmonic', group='Volume modulation', name='Harmonic Tremolo Sine', kind='Low and high bands in turn', bench='Fender brownface, Strymon Flint',
              what='The signal splits at 300 Hz into a low and a high band, and the two bands swell in turn. The tone sways between dark and bright while the level stays fairly steady. Time morphs the wave from a sine into a square, like the Boss TR-2\'s Wave knob.',
              mix='fully wet is the full effect. Less Mix blends steady dry signal back in, which makes it shallower.',
              knobs=[('Rate', '', lambda p: hz(rate(tr, p))),
-                    ('Amount', 'how far each band dips', lambda p: pct(tr['DEPTH_MAX'] * p)),
+                    ('Amount', 'how far each band dips', lambda p: pct(tr['DEPTH_LO'] + tr['DEPTH_SPAN'] * p)),
                     ('Time', 'wave', wave('sine', 'rounded square'))],
              presets=[('Gentle pulse', 11, 12, 10, 17), ('Brownface', 13, 14, 12, 17), ('Slow sway', 8, 15, 7, 17)],
-             corner="Fender's harmonic bands come from two overlapping filters that meet near 250 Hz. This patch splits the signal cleanly at 300 Hz, so nothing is lost at no Amount."),
-        dict(key='harmonictri', group='Phase, flange and tremolo', name='Harmonic Tremolo Tri', kind='Low and high bands in turn, triangle', bench='Boss TR-2 wave on a harmonic tremolo',
+             corner="Fender's harmonic bands come from two overlapping filters that meet near 250 Hz. This patch splits the signal cleanly at 300 Hz, so the two bands add up to the dry signal."),
+        dict(key='harmonictri', group='Volume modulation', name='Harmonic Tremolo Tri', kind='Low and high bands in turn, triangle', bench='Boss TR-2 wave on a harmonic tremolo',
              what="Harmonic Tremolo Sine with a triangle LFO, the shape the TR-2's Wave knob starts from. Time morphs the wave from a triangle into a square. A sine lingers at its peaks. A triangle moves at a steady speed and turns sharply, so each swell is a straight ramp.",
              mix='fully wet is the full effect. Less Mix blends steady dry signal back in, which makes it shallower.',
              knobs=[('Rate', '', lambda p: hz(rate(tt, p))),
-                    ('Amount', 'how far each band dips', lambda p: pct(tt['DEPTH_MAX'] * p)),
+                    ('Amount', 'how far each band dips', lambda p: pct(tt['DEPTH_LO'] + tt['DEPTH_SPAN'] * p)),
                     ('Time', 'wave', wave('triangle', 'trapezoid'))],
              presets=[('Gentle pulse', 11, 12, 10, 17), ('Brownface', 13, 14, 12, 17), ('Slow sway', 8, 15, 7, 17)],
              corner='Everything but the wave shape is Harmonic Tremolo Sine, including the knob ranges and presets, so the two compare directly.'),
-        dict(key='tremolo', group='Phase, flange and tremolo', name='Tremolo Sine', kind='Volume tremolo', bench='Boss TR-2',
+        dict(key='tremolo', group='Volume modulation', name='Tremolo Sine', kind='Volume tremolo', bench='Boss TR-2',
              what='A plain tremolo that swings the volume. Time morphs the wave from a sine into a square, like the TR-2\'s Wave knob, so the pulse goes from a soft throb to a hard chop.',
              mix='fully wet is the full effect. Less Mix blends steady dry signal back in, which makes it shallower.',
              knobs=[('Rate', '', lambda p: hz(rate(vt, p))),
-                    ('Amount', 'how far the volume dips', lambda p: pct(vt['DEPTH_MAX'] * p)),
+                    ('Amount', 'how far the volume dips', lambda p: pct(vt['DEPTH_LO'] + vt['DEPTH_SPAN'] * p)),
                     ('Time', 'wave', wave('sine', 'rounded square'))],
              presets=[('Soft throb', 10, 13, 7, 17), ('Rounded pulse', 12, 15, 12, 17), ('Hard chop', 14, 17, 17, 17)],
              corner="The TR-2's Wave knob starts from a triangle, and Tremolo Sine starts from a sine. Tremolo Tri starts from the triangle. At full Time each edge of the square takes 3 ms at 6 Hz."),
-        dict(key='tremolotri', group='Phase, flange and tremolo', name='Tremolo Tri', kind='Volume tremolo, triangle', bench='Boss TR-2',
+        dict(key='tremolotri', group='Volume modulation', name='Tremolo Tri', kind='Volume tremolo, triangle', bench='Boss TR-2',
              what="Tremolo Sine with a triangle LFO, the shape the TR-2's Wave knob starts from. Time morphs the wave from a triangle into a square. A sine lingers at its peaks. A triangle moves at a steady speed and turns sharply, so each swell is a straight ramp.",
              mix='fully wet is the full effect. Less Mix blends steady dry signal back in, which makes it shallower.',
              knobs=[('Rate', '', lambda p: hz(rate(vtt, p))),
-                    ('Amount', 'how far the volume dips', lambda p: pct(vtt['DEPTH_MAX'] * p)),
+                    ('Amount', 'how far the volume dips', lambda p: pct(vtt['DEPTH_LO'] + vtt['DEPTH_SPAN'] * p)),
                     ('Time', 'wave', wave('triangle', 'trapezoid'))],
              presets=[('Soft throb', 10, 13, 7, 17), ('Rounded pulse', 12, 15, 12, 17), ('Hard chop', 14, 17, 17, 17)],
              corner='Everything but the wave shape is Tremolo Sine, including the knob ranges and presets, so the two compare directly. At full Time each edge of the square takes 5 ms at 6 Hz.'),
-        dict(key='juliatri', group='Chorus and vibrato', name='Julia Tri', kind='Chorus / vibrato, triangle', bench='Walrus Audio Julia',
+        dict(key='slicer', group='Volume modulation', name='Slicer', kind='Tremolo in a pattern', bench='Boss SL-2',
+             what="Tremolo Sine at full Time, counted in bars of sixteen cycles. A cycle with a slice pulses like Tremolo's square. A rest keeps the volume down for the whole cycle. Time picks one of eight patterns, so the chop plays a rhythm, not a steady pulse.",
+             mix='fully wet is the full effect. Less Mix blends steady dry signal back in, which fills the rests.',
+             knobs=[('Rate', 'one cycle per step', lambda p: hz(rate(si, p))),
+                    ('Amount', 'how far the volume dips', lambda p: pct(si['DEPTH_LO'] + si['DEPTH_SPAN'] * p)),
+                    ('Time', 'pattern', lambda p: SLICES[min(int(p * 8), 7)])],
+             presets=[('Gallop', 12, 15, 9, 17), ('Clave', 13, 17, 12.5, 17), ('Stutter', 14, 14, 16.5, 17)],
+             corner="Each eighth of the Time knob is one pattern, and every pattern has rests, since Tremolo Sine already plays a steady pulse. Rate and Amount work as on Tremolo Sine, so a bar at noon takes 3.7 s. The SL-2 has 88 patterns, set by its Type and Variation knobs, with Attack, Duty and tap tempo."),
+        dict(key='ratchet', group='Volume modulation', name='Ratchet', kind='Tremolo with drum rolls', bench="a drum machine's ratchets",
+             what='A tremolo whose beats roll now and then. At the start of a cycle it may play two, three or four quick pulses in place of one, or skip the pulse. Time sets the odds. A roll always fills one cycle, so the beat never drifts.',
+             mix='fully wet is the full effect. Less Mix blends steady dry signal back in, which makes it shallower.',
+             knobs=[('Rate', '', lambda p: hz(rate(ra, p))),
+                    ('Amount', 'how far the volume dips', lambda p: pct(ra['DEPTH_LO'] + ra['DEPTH_SPAN'] * p)),
+                    ('Time', 'odds a cycle rolls', lambda p: odds(p * p, never='never', every='every cycle'))],
+             presets=[('Rare rolls', 12, 15, 10, 17), ('Drum fill', 13, 16, 13, 17), ('Machine gun', 11, 17, 16, 17)],
+             corner="A roll is two, three or four pulses or a skipped beat, with equal odds. Rate and Amount work as on Tremolo Sine. The wave is Tremolo Sine's at about 2:00 Time, a rounded square, so the quick pulses stay soft enough not to click."),
+        level('momentum', 'Momentum'),
+        momentum('momentumpick', 'Momentum Pick',
+            'Each pick bends the tremolo speed, and the speed glides back to Rate within about a second. A pick that jumps further above what was ringing bends it more. Right of noon, a pick runs fast and winds down like a spinning coin. Left of noon, a pick runs slow and speeds up, like a ball bouncing to rest. Noon is a steady tremolo.',
+            'speed right after a pick',
+            lambda c: "The bend follows how far the input's peak level jumps above its average over the last second. A 2 dB jump bends nothing, and a 14 dB jump bends fully. The input level itself does not matter, so a quiet guitar bends as far as a loud one. The Night Wire's Attack mode only speeds the tremolo up. Momentum Pick can also slow it down."),
+        dict(key='juliatri', group='Pitch modulation', name='Julia Tri', kind='Chorus / vibrato, triangle', bench='Walrus Audio Julia',
              what="Julia with a triangle LFO, the other shape on the Julia's switch. A sine eases in and out at its turns. A triangle moves at a steady speed and turns sharply, so the pitch holds a fixed detune on each half of the cycle and flips at the turns.",
              mix='noon is chorus, fully wet is vibrato, as on Julia.',
              knobs=[('Rate', '', lambda p: hz(rate(jt, p))),
@@ -222,7 +272,7 @@ def patches():
                     ('Time', 'centre delay', lambda p: ms((jt['LAG_MIN'] + jt['LAG_SPAN'] * p) * 1000))],
              presets=[('Classic BBD chorus', 10, 13, 12, 12), ('Seesaw vibrato', 13, 13, 10, 17), ('Slow detune swing', 8, 14, 14, 12)],
              corner='Everything but the wave shape is Julia, including the knob ranges, so the two compare directly.'),
-        dict(key='detune', group='Pitch', name='Detune', kind='Pitch-shifted double', bench='DigiTech Whammy Detune, Eventide MicroPitch',
+        dict(key='detune', group='Pitch shift', name='Detune', kind='Pitch-shifted double', bench='DigiTech Whammy Detune, Eventide MicroPitch',
              what='Holds one copy a few cents sharp. Against the dry signal it beats steadily and sounds wide and thick, with no wobble. Two read points take turns so the pitch shifter never clicks.',
              mix='noon is the doubled detune. Fully wet is the guitar slightly sharp.',
              knobs=[('Rate', 'drift of the detune', lambda p: hz(rate(dt, p))),
@@ -246,7 +296,7 @@ def patches():
                     ('Time', 'follows your picking in', lambda p: follow(fi['ENV_LO'] + fi['ENV_SPAN'] * p))],
              presets=[('Slow synth sweep', 8, 14, 12, 17), ('Auto-wah', 12, 7, 7, 17), ('Breathing pad', 9, 12, 16, 15)],
              corner='A hard pick opens the filter about two octaves. The resonant peak is about 5 dB, low enough that a hot low note does not clip.'),
-        dict(key='warp', group='Chorus and vibrato', name='Warp', kind='Skewed vibrato', bench='Chase Bliss Warped Vinyl',
+        dict(key='warp', group='Pitch modulation', name='Warp', kind='Skewed vibrato', bench='Chase Bliss Warped Vinyl',
              what='A chorus whose LFO rises fast and falls slowly, so the pitch lurches one way and drifts back, like a warped record. Two 4.5 kHz lowpass stages give it a worn tone.',
              mix='noon is a lurching chorus. Fully wet is a warped vibrato.',
              knobs=[('Rate', '', lambda p: hz(rate(wp, p))),
@@ -278,7 +328,7 @@ def patches():
                     ('Time', 'dropout length', lambda p: ms(0.5 / EXP(di['TICK_LO'] + di['TICK_SPAN'] * p) / FS * 1000))],
              presets=[('Old radio', 7, 13, 12, 17), ('Broken tape', 12, 10, 14, 17), ('Crumbling', 15, 15, 9, 17)],
              corner="The Parting's Dissolve also reverses and stretches above its midpoint. This patch keeps to the crush and the dropouts. Stretch covers stretching."),
-        dict(key='juliasq', group='Chorus and vibrato', name='Julia Square', kind='Chorus / vibrato, rounded square', bench='Walrus Audio Julia',
+        dict(key='juliasq', group='Pitch modulation', name='Julia Square', kind='Chorus / vibrato, rounded square', bench='Walrus Audio Julia',
              what='Julia with a rounded square LFO. A delay-based chorus bends the pitch only while the delay moves, so the pitch rests at normal, swoops as the delay flips to its other side, and rests again. Against the dry signal, the two resting delays give two chorus colours that trade places each half-cycle.',
              mix='noon is a chorus that flips between two colours. Fully wet is a vibrato that swoops and rests.',
              knobs=[('Rate', '', lambda p: hz(rate(jq, p))),
@@ -286,7 +336,7 @@ def patches():
                     ('Time', 'centre delay', lambda p: ms((jq['LAG_MIN'] + jq['LAG_SPAN'] * p) * 1000))],
              presets=[('Slow colour flip', 8, 14, 13, 12), ('Swoop vibrato', 11, 13, 11, 17), ('Rotary-ish', 14, 12, 12, 13)],
              corner='Each half-cycle rests for two thirds and moves for one third. Everything but the wave shape is Julia, including the knob ranges.'),
-        dict(key='arp', group='Pitch', name='Arp', kind='Arpeggiated grains', bench='Hologram Microcosm Arp',
+        dict(key='arp', group='Pitch shift', name='Arp', kind='Arpeggiated grains', bench='Hologram Microcosm Arp',
              what='Two grains take turns replaying what you just played, stepping through root, fifth, octave, fifth. A faster grain sounds higher, so the steps come back as an arpeggio of whatever you play. Amount feeds the arpeggio back, and the next grains raise it again into wider cascades.',
              mix='noon sets the arpeggio around the guitar. Fully wet is the arpeggio alone.',
              knobs=[('Rate', 'one step every', lambda p: ms(EXP(ar['LEN_LO'] + ar['LEN_SPAN'] * p) * 500)),
@@ -429,7 +479,7 @@ def patches():
                     ('Time', 'slot, brake length', lambda p: ms(0.5 / EXP(br['INC_LO'] + br['INC_SPAN'] * p) / FS * 1000))],
              presets=[('Power cuts', 11, 17, 12, 17), ('Drunk tape', 13, 10, 14, 17), ('Stutter stops', 15, 15, 9, 17)],
              corner='A tape head puts out less as the tape slows, so the level falls with the speed, and a full stop ends in silence. Brakes start on a grid of Time-long slots, so short slots give quick bursts of brakes. The pitch only ever falls. Brake does not use the FV-1 pitch shifter.'),
-        dict(key='melt', group='Chorus and vibrato', name='Melt', kind='Notes that melt into vibrato', bench="Julia's D-C-V knob, turned by your playing",
+        dict(key='melt', group='Pitch modulation', name='Melt', kind='Notes that melt into vibrato', bench="Julia's D-C-V knob, turned by your playing",
              what="Each new note comes out dry. While it rings, the output crossfades into Julia Sine's vibrato, through a chorus on the way, so held notes and chords melt as they fade. A new note snaps back to dry within about 20 ms.",
              mix='fully wet is the whole melt, from dry to vibrato. Noon keeps the dry guitar under it, so the melt only reaches a chorus.',
              knobs=[('Rate', 'wobble speed', lambda p: hz(rate(me, p))),
@@ -513,8 +563,24 @@ SOURCES = '''
       <li><a href="http://www.metzgerralf.de/elekt/stomp/mistress/measure.shtml">Ralf Metzger, Electric Mistress measurements</a></li>
       <li><a href="https://sites.google.com/site/davidmorrinoldsite/home/trouble/trouble-amps/fender-harmonic-vibrato">David Morrin, Fender harmonic vibrato</a></li>
       <li><a href="https://www.adorama.com/bstr2.html">Boss TR-2, Wave from triangle to square</a></li>
+      <li><a href="https://in.boss.info/products/sl-2/">Boss SL-2, patterns, Attack and Duty</a></li>
+      <li><a href="https://cdn.shopify.com/s/files/1/0024/2352/1341/files/EarthQuaker-DevicesNight-Wire-V2-Manual.pdf">EarthQuaker Devices Night Wire V2 manual, Attack mode</a></li>
     </ul>
   </footer>'''
+
+
+def section(hid, group, cards, label=''):
+    e = html.escape
+    label = '<span class="label">%s</span>' % e(label) if label else ''
+    note = '\n      <p class="lede">%s</p>' % e(NOTES[group]) if group in NOTES else ''
+    return '''
+  <section class="group" aria-labelledby="%s">
+    <div class="group-head">
+      %s<h2 id="%s">%s</h2>%s
+    </div>
+%s
+  </section>
+''' % (hid, label, hid, e(group), note, cards)
 
 
 def mode_order():
@@ -534,7 +600,12 @@ def pages():
     used = mode_order()
     unused = [k for k in every if k not in used]
     cards = [card(every[k], i + 1, 'p%d' % (i + 1)) for i, k in enumerate(used)]
-    mod, gran = ''.join(cards[:1]), ''.join(cards[1:])
+    modes, first = '', 1
+    for g, keys in itertools.groupby(used, lambda k: every[k]['group']):
+        last = first + len(list(keys)) - 1
+        label = 'Mode %d' % first if first == last else 'Mode %d to %d' % (first, last)
+        modes += section('m%d-h' % first, g, ''.join(cards[first - 1:last]), label)
+        first = last + 1
 
     index = '''<title>Arachnid Patch Sheet</title>
 %s
@@ -542,37 +613,20 @@ def pages():
   <header>
     <span class="label">PedalPCB Arachnid · Spin FV-1 · 8 programs</span>
     <h1>Arachnid Patch Sheet</h1>
-    <p class="lede">One modulation patch and seven granular and glitch patches, one per Mode position.</p>
+    <p class="lede">One patch per Mode position.</p>
     <p><a href="unused.html">Patches in the repo but not on the chip</a></p>
   </header>
 
 %s
-  <section class="group" aria-labelledby="mod-h">
-    <div class="group-head"><span class="label">Mode 1</span><h2 id="mod-h">Modulation</h2></div>
-%s
-  </section>
-
-  <section class="group" aria-labelledby="gran-h">
-    <div class="group-head">
-      <span class="label">Mode 2 to 8</span><h2 id="gran-h">Granular and glitch</h2>
-      <p class="lede">The FV-1 has one second of memory and 128 instructions per sample, so these keep to two grains at a time. Each grain replays a slice of the last second, faded in and out so the slices never click.</p>
-    </div>
-%s
-  </section>
-%s
+%s%s
 </main>
-''' % (HEAD, RECIPE, mod, gran, SOURCES)
+''' % (HEAD, RECIPE, modes, SOURCES)
 
     shelf = ''
     for i, g in enumerate(GROUPS):
         keys = [k for k in unused if every[k]['group'] == g]
         if keys:
-            shelf += '''
-  <section class="group" aria-labelledby="g%d-h">
-    <div class="group-head"><h2 id="g%d-h">%s</h2></div>
-%s
-  </section>
-''' % (i, i, html.escape(g), ''.join(card(every[k], None, 'shelved') for k in keys))
+            shelf += section('g%d-h' % i, g, ''.join(card(every[k], None, 'shelved') for k in keys))
     unused_page = '''<!doctype html>
 <html lang="en">
 <head>

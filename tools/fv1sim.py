@@ -320,7 +320,7 @@ def check_harmonic(prog, rest):
 
     check_wave(prog, 4000, rest)
 
-    # Amount at zero passes the signal straight through.
+    # No Amount still dips a little, and the level stays within 1 dB of Julia's.
     db = level_db(prog, (0.5, 0.0, 0.5))
     assert abs(db - TARGET_DB) < 1.0, 'level at no Amount is %.1f dB' % db
 
@@ -332,7 +332,155 @@ def check_tremolo(prog, rest):
 
     check_wave(prog, 1000, rest)
 
-    # Amount at zero passes the signal straight through.
+    # No Amount still dips a little, and the level stays within 1 dB of Julia's.
+    db = level_db(prog, (0.5, 0.0, 0.5))
+    assert abs(db - TARGET_DB) < 1.0, 'level at no Amount is %.1f dB' % db
+
+
+SLICES = ('x..x..x..x..x..x', 'x.xxx.xxx.xxx.xx', 'xxx.xxx.xxx.xxx.', 'x..x..x.x..x..x.',
+          'x..x..x...x.x...', 'x..x..x...x..x..', 'x.xx..x.x.xx..x.', 'xxxx......x.x...')
+
+
+def check_slicer(prog):
+    ph, step = REG0, REG0 + 1
+
+    def bar(pots):
+        """(phase, gain) through each step of the first bar, for a steady input."""
+        out, probed = run(prog, pots, [0.5] * 48000, probe=(ph, step))
+        steps, last = [[] for _ in range(16)], 0
+        for v, (p, s) in zip(out, probed):
+            if s >> 18 < last:
+                break
+            last = s >> 18
+            steps[last].append((p, v / (0.5 * 1.122)))
+        return steps
+    mid = lambda st: next(g for p, g in st if p >= ONE // 4)
+
+    # Rate is Tremolo's, one step per cycle.
+    for rate_, want in ((0.0, 1.1), (0.5, 4.32), (1.0, 11.0)):
+        _, probed = run(prog, (rate_, 0.0, 0.0), [0.0] * 2000, probe=(ph,))
+        f = tremolo_hz(probed, 999, 1999)
+        assert abs(f - want) < want * 0.03, '%.2f Hz at Rate %.1f' % (f, rate_)
+
+    # Time picks one pattern per eighth of the knob. At full Amount the middle
+    # of each step is fully up on a slice and silent on a rest.
+    for z, want in enumerate(SLICES):
+        got = ''.join('x' if mid(st) > 0.95 else '.' if mid(st) < 0.02 else '?' for st in bar((1.0, 1.0, (z + 0.5) / 8)))
+        assert got == want, 'pattern %d plays %s' % (z + 1, got)
+
+    # A slice is one cycle of Tremolo's square: up for half the step, and
+    # nearly all of the step within 10 % of up or down.
+    steps = bar((1.0, 1.0, 0.0))
+    up = sum(g > 0.5 for _, g in steps[0]) / len(steps[0])
+    edges = sum(0.1 < g < 0.9 for _, g in steps[0]) / len(steps[0])
+    assert abs(up - 0.5) < 0.05 and edges < 0.1, 'a slice is up for %.2f of its step, %.2f on its edges' % (up, edges)
+
+    # Amount sets how far a rest dips, 15 % to 100 %, as on Tremolo.
+    for amount, want in ((0.0, 0.85), (1.0, 0.0)):
+        rest = mid(bar((1.0, amount, 0.0))[1])
+        assert abs(rest - want) < 0.02, 'a rest sits at %.2f with Amount %.1f' % (rest, amount)
+
+    out, _ = run(prog, (1.0, 1.0, 0.0), [0.5] * 4000)
+    db = 20 * math.log10(max(out) / 0.5)
+    assert abs(db - TARGET_DB) < 1.0, 'level while a slice plays is %.1f dB' % db
+
+
+def tremolo_hz(probed, a, b):
+    """The mean LFO speed from probed phases, one cycle per 0.5."""
+    steps = [(probed[n + 1][0] - probed[n][0]) % (ONE // 2) for n in range(a, b)]
+    return sum(steps) / len(steps) * 65536 / ONE
+
+
+def check_ratchet(prog):
+    ph, mult = REG0, REG0 + 6
+    for rate_, want in ((0.0, 1.1), (0.5, 4.32), (1.0, 11.0)):
+        _, probed = run(prog, (rate_, 1.0, 0.0), [0.0] * 3000, probe=(ph,))
+        f = tremolo_hz(probed, 1000, 2999)
+        assert abs(f - want) < want * 0.03, '%.2f Hz at Rate %.1f' % (f, rate_)
+
+    def cycles(time):
+        """(pulses, gain through the cycle) for each cycle after the first."""
+        out, probed = run(prog, (1.0, 1.0, time), [0.5] * 120000, probe=(ph, mult))
+        g = [v / (0.5 * 1.122) for v in out]
+        wraps = [n for n in range(1, len(probed)) if probed[n][0] < probed[n - 1][0]]
+        return [(round(4 * probed[a][1] / ONE), g[a:b]) for a, b in zip(wraps, wraps[1:])], g
+
+    # With no Time every cycle is one plain pulse. At noon about 1 in 4
+    # rolls, and at full Time every cycle does, spread over 2, 3, 4 and rests.
+    cs, _ = cycles(0.0)
+    assert all(n == 1 for n, _ in cs), 'cycles roll with no Time'
+    cs, _ = cycles(0.5)
+    rolled = sum(n != 1 for n, _ in cs) / len(cs)
+    assert 0.1 < rolled < 0.4, '%.2f of cycles roll at noon' % rolled
+    cs, g = cycles(1.0)
+    kinds = [n for n, _ in cs]
+    assert 1 not in kinds and all(kinds.count(n) >= 4 for n in (0, 2, 3, 4)), 'rolls at full Time: %s' % kinds
+    # A roll of n plays n pulses in its cycle, and nothing clicks.
+    for n, seg in cs:
+        pulses = sum(1 for a, b in zip(seg, seg[1:]) if a < 0.5 <= b)
+        assert pulses == n, 'a roll of %d plays %d pulses' % (n, pulses)
+    jump = max(abs(a - b) for a, b in zip(g, g[1:]))
+    assert jump < 0.03, 'the gain jumps %.3f in one sample' % jump
+
+    env = envelope(prog, (0.5, 1.0, 0.0), 1000, blk=64)
+    assert min(env) < 0.01 and max(env) > 0.4, 'volume swings %.3f to %.3f' % (min(env), max(env))
+    db = level_db(prog, (0.5, 0.0, 0.0))
+    assert abs(db - TARGET_DB) < 1.0, 'level at no Amount is %.1f dB' % db
+
+
+def check_momentum(prog, top=-12, bottom=-36):
+    ph = REG0
+    for rate_, want in ((0.0, 1.1), (0.5, 4.32), (1.0, 11.0)):
+        _, probed = run(prog, (rate_, 1.0, 1.0), [0.0] * 3000, probe=(ph,))
+        f = tremolo_hz(probed, 1000, 2999)
+        assert abs(f - want) < want * 0.03, '%.2f Hz in silence at Rate %.1f' % (f, rate_)
+    # A note at -3 dB runs 4 times slower with no Time, at Rate at noon, and
+    # 4 times faster at full Time.
+    for time, want in ((0.0, 4.32 / 4), (0.5, 4.32), (1.0, 4.32 * 4)):
+        _, probed = run(prog, (0.5, 1.0, time), sine(200, 0.7, 6000), probe=(ph,))
+        f = tremolo_hz(probed, 3000, 5999)
+        assert abs(f - want) < want * 0.05, '%.2f Hz for a loud note at Time %.1f' % (f, time)
+    # A note fading 10 dB a second from -3 dB glides back to Rate as it passes
+    # the bottom of the bend window.
+    fade = [0.7 * math.sin(2 * math.pi * 196 * n / 32768) * 10 ** (-0.5 * n / 32768) for n in range(32768 * 4)]
+    _, probed = run(prog, (0.5, 1.0, 1.0), fade, probe=(ph,))
+    at = lambda db: int((-3 - db) / 10 * 32768)
+    f = [tremolo_hz(probed, at(db), at(db) + 2000) for db in (top + 1, (top + bottom) / 2, bottom - 5)]
+    assert f[0] > f[1] > f[2] and abs(f[2] - 4.32) < 0.15, 'speeds along a fading note %s' % f
+
+    env = envelope(prog, (0.5, 1.0, 0.5), 1000, blk=64)
+    assert min(env) < 0.01 and max(env) > 0.4, 'volume swings %.3f to %.3f' % (min(env), max(env))
+    db = level_db(prog, (0.5, 0.0, 0.5))
+    assert abs(db - TARGET_DB) < 1.0, 'level at no Amount is %.1f dB' % db
+
+
+def check_momentum_pick(prog):
+    ph = REG0
+    for rate_, want in ((0.0, 1.1), (0.5, 4.32), (1.0, 11.0)):
+        _, probed = run(prog, (rate_, 1.0, 1.0), [0.0] * 3000, probe=(ph,))
+        f = tremolo_hz(probed, 1000, 2999)
+        assert abs(f - want) < want * 0.03, '%.2f Hz in silence at Rate %.1f' % (f, rate_)
+    # A pluck at any level runs 4 times faster at full Time, 4 times slower
+    # with no Time and at Rate at noon, and is back at Rate within 1.2 s.
+    at = lambda t: 6000 + int(t * 32768)
+    for db in (-6, -24, -40):
+        x = [0.0] * 6000 + pluck(196, 2 * 32768, 10 ** (db / 20))
+        for time, want in ((0.0, 4.32 / 4), (0.5, 4.32), (1.0, 4.32 * 4)):
+            _, probed = run(prog, (0.5, 1.0, time), x, probe=(ph,))
+            f = [tremolo_hz(probed, at(t), at(t) + 600) for t in (0.05, 1.2)]
+            assert abs(f[0] - want) < want * 0.05 and abs(f[1] - 4.32) < 0.1, 'speeds %s after a %d dB pluck at Time %.1f' % (f, db, time)
+    # A pick 6 dB over a ringing note bends less than one from silence.
+    x = pluck(196, 32768, 10 ** (-30 / 20)) + pluck(196, 32768, 10 ** (-24 / 20))
+    _, probed = run(prog, (0.5, 1.0, 1.0), x, probe=(ph,))
+    f = tremolo_hz(probed, 32768 + 1600, 32768 + 2200)
+    assert 8 < f < 16, '%.2f Hz after a 6 dB repick' % f
+    # A steady note settles at Rate.
+    _, probed = run(prog, (0.5, 1.0, 1.0), sine(196, 0.05, 3 * 32768), probe=(ph,))
+    f = tremolo_hz(probed, 2 * 32768, 3 * 32768 - 1)
+    assert abs(f - 4.32) < 0.1, '%.2f Hz on a steady note' % f
+
+    env = envelope(prog, (0.5, 1.0, 0.5), 1000, blk=64)
+    assert min(env) < 0.01 and max(env) > 0.4, 'volume swings %.3f to %.3f' % (min(env), max(env))
     db = level_db(prog, (0.5, 0.0, 0.5))
     assert abs(db - TARGET_DB) < 1.0, 'level at no Amount is %.1f dB' % db
 
@@ -346,12 +494,12 @@ def check_vibe(prog):
         assert abs(min(lps) + 4 + want) < 0.3 and abs(max(lps) + 4 - want) < 0.3, 'sweep %.2f..%.2f' % (min(lps), max(lps))
     # With full Time the photocell rises in short jumps and falls slowly, so
     # the sweep hangs near its top: its mean sits about half an octave higher
-    # than with no Time.
-    _, probed = run(prog, (0.3, 0.6, 1.0), [0.0] * 60000, probe=(cell, lp))
+    # than with no Time. Rate 0.34 is a 1.7 Hz lamp.
+    _, probed = run(prog, (0.34, 0.6, 1.0), [0.0] * 60000, probe=(cell, lp))
     cells = [p[0] for p in probed[8000:]]
     rising = sum(1 for a, b in zip(cells, cells[1:]) if b > a)
     assert rising < 0.45 * len(cells), 'photocell rises %.0f%% of the time' % (100 * rising / len(cells))
-    _, fast = run(prog, (0.3, 0.6, 0.0), [0.0] * 60000, probe=(lp,))
+    _, fast = run(prog, (0.34, 0.6, 0.0), [0.0] * 60000, probe=(lp,))
     mean = lambda pr, i: sum(p[i] for p in pr[8000:]) / ONE * 16 / (len(pr) - 8000)
     assert mean(probed, 1) - mean(fast, 0) > 0.4, 'Time moves the mean sweep %.2f octaves' % (mean(probed, 1) - mean(fast, 0))
 
@@ -1213,6 +1361,10 @@ CHECKS = {
     'harmonictri': lambda prog: check_harmonic(prog, 0.2),
     'tremolo': lambda prog: check_tremolo(prog, 0.4),
     'tremolotri': lambda prog: check_tremolo(prog, 0.2),
+    'slicer': check_slicer,
+    'ratchet': check_ratchet,
+    'momentum': check_momentum,
+    'momentumpick': check_momentum_pick,
     'vibe': check_vibe,
     'tape': check_tape,
     'reverse': check_reverse,

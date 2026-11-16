@@ -19,8 +19,8 @@
 	equ	CENTRE_LO	-0.3125		; log2(p) / 16 = -5, p = 0.031, 163 Hz
 	equ	CENTRE_SPAN	0.1875		; full Time is log2(p) = -2, p = 0.25, 1.3 kHz
 	equ	DEPTH_MAX	0.1875		; full Amount sweeps +- 3 octaves, noon +- 1.5 like a Phase 90
-	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
-	equ	RATE_SPAN	0.623		; 0.05 Hz to 5 Hz
+	equ	RATE_LO		0.2154		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
+	equ	RATE_SPAN	0.7061		; 0.1 Hz to 7.8 Hz, Julia's range
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 	equ	WET_GAIN	1.122		; +1 dB matches the Arachnid's dry level
 

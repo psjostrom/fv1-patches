@@ -19,9 +19,11 @@
 ; is a square.
 
 	equ	K_XOVER		0.0559		; one-pole crossover at 300 Hz, near where Fender's bands meet
-	equ	DEPTH_MAX	1.0
-	equ	RATE_LO		0.251		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
-	equ	RATE_SPAN	0.6		; 0.16 Hz to 6.2 Hz
+	equ	DEPTH_LO	0.15		; dip = DEPTH_LO + DEPTH_SPAN * Amount, 15 % to 100 %.
+	equ	DEPTH_SPAN	0.85		; The bottom of the knob is a dip that is just audible on the pedal.
+	equ	RATE_HZ		20
+	equ	RATE_LO		0.3803		; f = RATE_HZ * (RATE_LO + RATE_SPAN * Rate) ^ 3
+	equ	RATE_SPAN	0.439		; 1.1 Hz to 11 Hz, the Boss TR-2's 90 ms to 900 ms
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 	equ	WET_GAIN	1.122		; +1 dB matches the Arachnid's dry level
 
@@ -52,7 +54,8 @@ main:	ldax	ADCL
 
 	ldax	POT2
 	rdfx	depthp,K_POT
-	wrax	depthp,DEPTH_MAX
+	wrax	depthp,DEPTH_SPAN
+	sof	1.0,DEPTH_LO
 	wrax	depth,0
 
 	; shape = 2 ^ (4 * Time ^ 2 - 4), in the EXP scale where x means 2 ^ (16 x).
@@ -70,7 +73,7 @@ main:	ldax	ADCL
 	wrax	ratep,1.0
 	mulx	ratep
 	mulx	ratep
-	sof	0.0390625,0
+	sof	RATE_HZ/256,0
 	sof	0.00390625,0
 	rdax	phase,1.0
 	and	0x3fffff
