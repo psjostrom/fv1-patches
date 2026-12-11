@@ -1,0 +1,168 @@
+; Buffer Roll: random catches of what you just played, repeated faster and
+; faster like a drum-machine roll.
+;
+; A clock cuts your playing into slices. At the end of a slice, with the
+; odds that Rate sets, a roll starts. The roll first replays the whole slice
+; you just played, then the first half of it twice, then the first quarter
+; four times, then the first eighth eight times, so the catch stutters
+; faster and faster into a buzz. Each stage lasts one slice. How many stages
+; a roll runs is random, from one up to the number that Amount sets, so
+; rolls come in different lengths. Each repeat fades in and out over 2 ms,
+; so the cuts are hard but do not click. Between rolls the program is
+; silent. It outputs only the rolls. Mix at noon sets them over the guitar.
+;
+; Controls
+;   Control 1 (POT0)  Rate   the odds that a slice end starts a roll, none
+;                            to 9 in 10
+;   Control 2 (POT1)  Time   slice length, 80 ms to 450 ms, exponential
+;   Control 3 (POT2)  Amount roll depth: one stage only, up to one to four
+;                            stages
+;
+; While a roll plays, the buffer stops taking the input and rewrites its own
+; samples from one buffer length back, so the slice stays in place. A repeat
+; reads the slice from its start, which is the slice length plus the time
+; since the roll began back, wrapped at the buffer length. The slice
+; length is a multiple of eight samples, so the halves fit the slice exactly.
+; The number of stages comes from a running sum that steps by 0.618 each
+; roll and wraps at 1, which spreads the depths evenly without a pattern.
+
+	equ	L_LO		-0.2278		; slice = 2 ^ (16 * (L_LO + L_SPAN * Time)) seconds:
+	equ	L_SPAN		0.1558		; 80 ms to 450 ms, 190 ms at noon
+	equ	P_MAX		0.9
+	equ	NF		0.9765625	; the buffer, 32000 samples
+	equ	F		0.5625		; fades: min(1, 512 c), 2 ms
+
+	mem	buf		32000
+
+	equ	one		REG0		; one sample, d / 32768
+	equ	L		REG1		; slice length
+	equ	clk		REG2		; samples left in the slice
+	equ	rf		REG3		; 0.999 while a roll plays, else 0
+	equ	e		REG4		; samples since the roll began, mod the buffer
+	equ	c		REG5		; samples left in the repeat
+	equ	ls		REG6		; repeat length
+	equ	sc		REG7		; time left in the stage
+	equ	stg		REG8		; stages left, in eighths
+	equ	rnd		REG9		; shift register, stepped every sample
+	equ	r		REG10		; the running sum for the depth
+	equ	off		REG11		; where the repeat reads, d / 32768
+	equ	tmp		REG12
+	equ	w		REG13
+
+	skp	RUN,main
+	or	0x000100
+	wrax	one,0
+	or	0x5a3c96
+	wrax	rnd,0
+
+	; The buffer takes the input, or keeps its own sample while a roll plays.
+main:	rda	buf#,1.0
+	rdax	ADCL,-1.0
+	mulx	rf
+	rdax	ADCL,1.0
+	wra	buf,0
+
+	; Step the 23-bit shift register: rnd << 1, with the taps added when bit
+	; 22 falls out.
+	ldax	rnd
+	sof	1.0,-0.5
+	skp	NEG,rlo
+	wrax	rnd,1.0
+	rdax	rnd,1.0
+	xor	0x040001
+	skp	0,rdone
+rlo:	ldax	rnd
+	rdax	rnd,1.0
+rdone:	wrax	rnd,0
+
+	ldax	POT1
+	sof	L_SPAN,L_LO
+	exp	1.0,0
+	and	0x7ff800
+	wrax	L,0
+
+	ldax	e
+	rdax	one,1.0
+	sof	1.0,-NF
+	skp	GEZ,ew
+	sof	1.0,NF
+ew:	wrax	e,0
+
+	; At a slice end, when no roll plays, bits 22 to 16 of rnd decide whether
+	; a roll starts.
+	ldax	clk
+	rdax	one,-1.0
+	wrax	clk,1.0
+	skp	GEZ,rep
+	ldax	L
+	wrax	clk,0
+	ldax	rf
+	skp	ZRO,odds
+	skp	0,rep
+odds:	ldax	rnd
+	and	0x7f0000
+	rdax	POT0,-P_MAX
+	skp	GEZ,rep
+	sof	0,0.999
+	wrax	rf,0
+	wrax	e,0
+	ldax	r
+	sof	1.0,-0.3818359375		; + 0.618, mod 1
+	and	0x7fffff
+	wrax	r,1.0
+	mulx	POT2
+	sof	0.5,0
+	wrax	stg,0
+	ldax	L
+	wrax	ls,1.0
+	wrax	sc,0
+	skp	0,nrep
+
+	; At a repeat end the stage loses one repeat length. An empty stage
+	; halves the repeat, and the last stage ends the roll.
+rep:	ldax	c
+	rdax	one,-1.0
+	wrax	c,1.0
+	skp	GEZ,play
+	ldax	sc
+	rdax	ls,-1.0
+	wrax	sc,1.0
+	rdax	one,-1.0
+	skp	GEZ,nrep
+	ldax	ls
+	sof	0.5,0
+	wrax	ls,0
+	ldax	L
+	wrax	sc,0
+	ldax	stg
+	sof	1.0,-0.125
+	wrax	stg,1.0
+	skp	GEZ,nrep
+	clr
+	wrax	rf,0
+nrep:	ldax	ls
+	wrax	c,0
+	ldax	e
+	sof	1.0,-NF
+	rdax	L,1.0
+	skp	GEZ,ow
+	sof	1.0,NF
+ow:	wrax	off,0
+
+	; The repeat, with 2 ms fades: min(1, 512 c) and min(1, 512 (ls - c)).
+play:	ldax	off
+	wrax	ADDR_PTR,0
+	rmpa	1.0
+	wrax	tmp,0
+	ldax	c
+	log	1.0,F
+	exp	1.0,0
+	wrax	w,0
+	ldax	ls
+	rdax	c,-1.0
+	log	1.0,F
+	exp	1.0,0
+	mulx	w
+	mulx	rf
+	mulx	tmp
+	wrax	DACL,0

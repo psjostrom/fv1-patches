@@ -7,7 +7,9 @@ slots to drag patches into and a Flash button. It lists every patch by
 category, and each patch has a menu that puts it in a slot, so no patch has
 to be dragged up the page. On the chip shows the eight patches on the chip,
 in Mode order. Every patch card carries a 1 to 5 star rating and a notes box,
-saved to notes.json in the repo, so each card shows the same notes.
+saved to notes.json in the repo, so each card shows the same notes. Every
+card also plays a clip through the patch at the knob settings chosen on it,
+rendered by tools/listen.py.
 
 Flashing builds the bank with the Makefile's own rule, probes the chip,
 writes it, verifies it and reads it back. Only a flash that reads back right
@@ -29,6 +31,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT / 'tools'))
 import guide
+import listen
 
 PORT = 8737
 HOSTS = {'localhost:%d' % PORT, '127.0.0.1:%d' % PORT}
@@ -115,8 +118,11 @@ def page():
         for i in range(8))
     data = json.dumps({
         'patches': {p['key']: {'name': p['name'], 'kind': p['kind'],
-                               'card': guide.card(p, None, 'shelved')}
+                               'card': guide.card(p, None, 'shelved'),
+                               'presets': [[n, guide.knob(r), guide.knob(t), guide.knob(a), guide.knob(m)]
+                                           for n, r, a, t, m in p['presets']]}
                     for p in every},
+        'clips': listen.clips(),
         'chip': guide.mode_order(),
         'notes': read_notes(),
     }).replace('</', '<\\/')
@@ -151,7 +157,7 @@ class Handler(BaseHTTPRequestHandler):
         # A JSON body needs a CORS preflight from any other origin, and this
         # server never answers one, so only its own page can post. The Host
         # check stops a rebound DNS name from posting as that page.
-        if (self.path not in ('/flash', '/notes') or self.headers.get('Host') not in HOSTS
+        if (self.path not in ('/flash', '/notes', '/listen') or self.headers.get('Host') not in HOSTS
                 or self.headers.get('Content-Type') != 'application/json'):
             return self.reply(403, 'text/plain', b'forbidden')
         try:
@@ -166,6 +172,16 @@ class Handler(BaseHTTPRequestHandler):
                 return self.answer(False, 'Not saved: the note was not understood.')
             save_note(key, stars, note)
             return self.answer(True, 'Saved')
+        if self.path == '/listen':
+            key, clip, knobs = body.get('key'), body.get('clip'), body.get('knobs')
+            if (key not in known or clip not in listen.clips() or not isinstance(knobs, list) or len(knobs) != 4
+                    or not all(type(k) in (int, float) and 0 <= k <= 1 for k in knobs)):
+                return self.answer(False, 'The clip was not understood.')
+            try:
+                wav = listen.render(key, clip, *knobs)
+            except (ValueError, subprocess.CalledProcessError) as err:
+                return self.answer(False, str(err))
+            return self.reply(200, 'audio/wav', wav)
         keys = body.get('patches') if isinstance(body, dict) else None
         if not isinstance(keys, list) or len(keys) != 8 or not all(isinstance(k, str) and k in known for k in keys):
             return self.answer(False, 'Fill all eight slots first.')
@@ -242,8 +258,18 @@ button { font: inherit; color: inherit; }
 .rating textarea { width: 100%; box-sizing: border-box; min-height: 3.4em; padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); font: 0.95rem/1.45 var(--body); resize: vertical; }
 .rating textarea:focus-visible { outline: 3px solid var(--ink-5); outline-offset: 1px; }
 .saved { min-height: 1.1em; font: 0.72rem var(--mono); color: var(--muted); }
+.listen { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--line); border-radius: 6px; background: var(--face); }
+.listen-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.listen select { min-height: 36px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); font: 0.85rem var(--body); }
+.btn.small { min-height: 36px; padding: 4px 10px; font-size: 0.85rem; }
+.knobs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
+.knobs label { display: grid; gap: 2px; min-width: 0; font-size: 0.85rem; font-weight: 700; }
+.knobs input { width: 100%; accent-color: var(--fg); }
+.knobs output { font: 0.75rem var(--mono); color: var(--muted); }
+.listen audio { width: 100%; }
+.listen select:focus-visible, .knobs input:focus-visible { outline: 3px solid var(--ink-5); outline-offset: 2px; }
 @media (max-width: 820px) {
-  .slots { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .slots, .knobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tabs [role="tab"] { font-size: 1.1rem; }
 }
 </style>
@@ -306,6 +332,7 @@ while (chip.length < 8) chip.push(null);
 let slots = chip.slice();
 let armed = null;
 let busy = false;
+let clipChoice = Object.keys(DATA.clips)[0];
 const saveTimers = {};
 
 function name(key) { return DATA.patches[key] ? DATA.patches[key].name : key; }
@@ -324,8 +351,101 @@ function cardEl(key) {
     badge.textContent = mode;
     badge.setAttribute('aria-label', 'Mode position ' + mode);
   }
-  card.querySelector('.head').after(ratingEl(key));
+  const rating = ratingEl(key);
+  card.querySelector('.head').after(rating);
+  rating.after(listenEl(key));
   return card;
+}
+
+// A knob position from 0 to 1 as the clock hour it points at, 7:00 to 5:00.
+function clock(p) {
+  const h = 7 + 10 * p;
+  if (Math.abs(h - 12) < 0.01) return 'noon';
+  const hour = Math.floor(h);
+  return ((hour - 1) % 12 + 1) + ':' + String(Math.round((h - hour) * 60)).padStart(2, '0');
+}
+
+function stopAudio() { document.querySelectorAll('audio').forEach(a => a.pause()); }
+
+// Plays the chosen clip through the patch. The server renders it with the
+// simulator, which takes about as long as the clip. Mix is applied after the
+// patch, so a Mix change on the same settings plays at once.
+function listenEl(key) {
+  const box = document.createElement('div');
+  box.className = 'listen';
+  const head = document.createElement('span');
+  head.className = 'label';
+  head.textContent = 'Listen in the simulator';
+  const row = document.createElement('div');
+  row.className = 'listen-row';
+  const menu = document.createElement('select');
+  menu.setAttribute('aria-label', 'Clip for ' + name(key));
+  Object.entries(DATA.clips).forEach(([id, label]) => menu.add(new Option(label, id)));
+  menu.value = clipChoice;
+  menu.addEventListener('change', () => { clipChoice = menu.value; });
+  row.append(menu);
+  const knobs = document.createElement('div');
+  knobs.className = 'knobs';
+  const inputs = ['Rate', 'Time', 'Amount', 'Mix'].map(label => {
+    const wrap = document.createElement('label');
+    const input = document.createElement('input');
+    input.type = 'range';
+    input.min = 0;
+    input.max = 1;
+    input.step = 0.05;
+    const out = document.createElement('output');
+    input.addEventListener('input', () => { out.textContent = clock(Number(input.value)); });
+    wrap.append(label, input, out);
+    knobs.append(wrap);
+    return input;
+  });
+  function set(values) {
+    inputs.forEach((input, i) => { input.value = values[i]; input.dispatchEvent(new Event('input')); });
+  }
+  DATA.patches[key].presets.forEach(([label, ...values]) => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'btn small';
+    b.textContent = label;
+    b.addEventListener('click', () => set(values));
+    row.append(b);
+  });
+  set(DATA.patches[key].presets[0].slice(1));
+  const play = document.createElement('button');
+  play.type = 'button';
+  play.className = 'btn primary small';
+  play.textContent = 'Play';
+  const msg = document.createElement('span');
+  msg.className = 'saved';
+  msg.setAttribute('aria-live', 'polite');
+  const audio = document.createElement('audio');
+  audio.controls = true;
+  audio.hidden = true;
+  play.addEventListener('click', async () => {
+    play.disabled = true;
+    msg.textContent = 'Rendering. This takes about as long as the clip.';
+    try {
+      const r = await fetch('/listen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, clip: menu.value, knobs: inputs.map(i => Number(i.value)) }) });
+      if (r.headers.get('Content-Type') === 'audio/wav') {
+        if (audio.src) URL.revokeObjectURL(audio.src);
+        audio.src = URL.createObjectURL(await r.blob());
+        audio.hidden = false;
+        stopAudio();
+        audio.play();
+        msg.textContent = '';
+      } else {
+        msg.textContent = (await r.json()).message;
+      }
+    } catch (err) {
+      msg.textContent = 'The flasher is not running. Start it again with make gui.';
+    }
+    play.disabled = false;
+  });
+  const go = document.createElement('div');
+  go.className = 'listen-row';
+  go.append(play, msg);
+  box.append(head, row, knobs, go, audio);
+  return box;
 }
 
 function ratingEl(key) {
@@ -398,6 +518,7 @@ function save(key, delay) {
 
 function showTab(tab) {
   if (!TABS.includes(tab)) tab = 'flash';
+  stopAudio();
   TABS.forEach(t => {
     document.getElementById(t).hidden = t !== tab;
     document.getElementById('tab-' + t).setAttribute('aria-selected', String(t === tab));
@@ -408,6 +529,7 @@ function showTab(tab) {
 
 // A patch's card opens over the page, so a long card scrolls on its own.
 function show(key) {
+  stopAudio();
   sheet.replaceChildren(closeBtn, cardEl(key));
   sheet.showModal();
   sheet.scrollTop = 0;
@@ -529,6 +651,7 @@ library.addEventListener('drop', e => {
 });
 
 closeBtn.addEventListener('click', () => sheet.close());
+sheet.addEventListener('close', stopAudio);
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 
 resetBtn.addEventListener('click', () => { slots = chip.slice(); status(''); render(); });

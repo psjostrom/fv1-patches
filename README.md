@@ -8,7 +8,7 @@ The patches are written for the PedalPCB Arachnid v2. The Arachnid has three FV-
 
 [`docs/index.html`](docs/index.html) is the patch sheet: what each patch does, what every knob covers, three presets, and the sources for the numbers. [`docs/unused.html`](docs/unused.html) covers the patches that are not flashed. `make docs` writes both pages from the patches' own constants, so run it after changing a patch, a range or the Mode order.
 
-The Makefile's `PATCHES` line lists what is on the chip, in Mode order, and the patch sheet shows the same eight. Every other patch in `patches/` is kept, checked and shown on the shelf page.
+The Makefile's `PATCHES` line lists what is on the chip, in Mode order, and the patch sheet shows the same eight. Mode 1 to 4 hold pitch modulation, and Mode 5 to 8 hold volume modulation. Every other patch in `patches/` is kept, checked and shown on the shelf page, grouped by category.
 
 Every patch uses the same controls. Control 1 is Rate, how fast or how often. Control 2 is Time, how long or how far back. Control 3 is Amount, how much. The patches on the chip output only their wet signal, so Mix at noon is the classic blend and Mix fully wet is the effect alone. Glitch, on the shelf, passes the dry signal itself and is meant for Mix fully wet. Each patch's header comment lists its ranges, and each value is an `equ` at the top of the file.
 
@@ -60,11 +60,25 @@ Run these commands from this repo. `~/.local/bin` must be on `PATH`. Run `pipx e
 
    Flash builds `build/bank.bin` from `banks/base.bin` with each patch in its slot, writes the chip, verifies it, and reads it back. The new order then goes into the Makefile's `PATCHES` line, and the patch sheet in `docs/` is rewritten. The site refuses a chip that reads as one repeated byte, because that is a missing chip or a blank one. Stop it with Ctrl-C.
 
+   Every patch card also has a Listen panel. See [Listening to a patch](#listening-to-a-patch).
+
    `make flash` does the same from the terminal with the order in the Makefile. It runs the full simulator check first, which takes over 20 minutes.
 6. Put the chip back in the pedal with the notch facing the same way as before.
 
 To restore the chip to how it was, run `ch341eeprom -s 24c32 -w banks/base.bin`.
 
+## Listening to a patch
+
+Each patch card on the site has a Listen panel. Pick a clip, load one of the card's presets or set Rate, Time, Amount and Mix, and press Play. The site runs the clip through `tools/fv1sim.py` and plays the result. The simulator renders about one second of audio per second, so an 8 s clip takes about 10 s. A Mix change on the same settings plays at once.
+
+Two clips are built in: a Karplus-Strong guitar phrase and a saw-synth pad. Put your own clips, such as a DI guitar recording, in `samples/`. Any format `afconvert` reads works, and only the first 10 s play. Every clip is scaled to a peak of -15 dBFS, the level a guitar through a pedalboard peaks at in the Arachnid's FV-1. Dry and wet get the same playback gain.
+
+From the terminal, `python3 tools/listen.py parting guitar 0.5 0.6 0.5 1` writes `build/listen.wav`. The knobs are Rate, Time, Amount and Mix, from 0 to 1.
+
+The simulator does not match the chip for every pattern, so a patch that sounds right here can still fail on the pedal.
+
 ## Adding a patch
 
-Write an `.asm` file in `patches/`, and give it an entry in `tools/guide.py`, which the patch sheet and the site read. Then run `make check`. `tools/fv1sim.py` runs the assembled machine code with the FV-1's fixed-point rules, because a wrong sign or scale on the FV-1 is only audible after a chip swap. The checks for a new patch go in that file.
+Write an `.asm` file in `patches/`. Give it an entry in `tools/guide.py` with one of the `GROUPS`, its knob rows and three presets. The patch sheet and the site read that entry. Add a check for the patch to `CHECKS` in `tools/fv1sim.py`, and run it with `python3 tools/fv1sim.py name`. `tools/fv1sim.py` runs the assembled machine code with the FV-1's fixed-point rules, because a wrong sign or scale on the FV-1 is only audible after a chip swap. Run `make check` for every patch, which takes over 20 minutes.
+
+A patch that passes the simulator can still be silent on the chip. Bloom passed in four versions and was silent on the pedal in all four. `AGENTS.md` names the pattern that caused it.

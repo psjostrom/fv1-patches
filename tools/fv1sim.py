@@ -1348,6 +1348,239 @@ def check_stutter(prog):
             assert after > 0.15 * playing and later < 0.5 * after, 'repeats at %.2f and %.2f of the playing level' % (after / playing, later / playing)
 
 
+def phrase():
+    """The Listen guitar: Karplus-Strong strings, 14 picks in 8 s, peaking at -15 dBFS."""
+    import listen
+    return list(listen.clip_samples('guitar'))
+
+
+PICKS = (0.0, 0.22, 0.44, 0.66, 0.88, 1.10, 1.32, 1.54, 2.06, 2.36, 2.66, 3.26, 3.56, 4.61)
+
+
+def rises(probed, col=0):
+    """The times, in seconds, at which probe column col becomes positive."""
+    return [i / 32768 for i in range(1, len(probed)) if probed[i][col] > 0 >= probed[i - 1][col]]
+
+
+def on_picks(ts, late=0.03):
+    """Whether each pick of the phrase starts exactly one of the times, within late."""
+    return len(ts) == len(PICKS) and all(0 <= t - k < late for k, t in zip(PICKS, ts))
+
+
+def check_cloud(prog):
+    ph, inc, ona = REG0, REG0 + 1, REG0 + 14
+    for lag, want in ((0.0, 50), (0.5, 112), (1.0, 250)):
+        assert abs(grain_ms(prog, (0.5, 0.5, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
+    # Rate sets the odds that a grain plays, 1 in 10 to every grain.
+    for rate, lo, hi in ((0.0, 0.03, 0.2), (0.5, 0.45, 0.65), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 4, probe=(ph, ona))
+        ss = starts(probed, 0)
+        plays = sum(1 for i in ss if probed[i][1] < 0) / len(ss)
+        assert lo <= plays <= hi, '%.2f of grains play at Rate %.1f' % (plays, rate)
+    # Amount sets the speeds: all x1 at zero, three grains in four at another
+    # speed at noon, all x2 at full. The feedback smears a sawtooth, so the
+    # check reads grain A's step instead of the output.
+    for amount, x1, x2 in ((0.0, 1.0, 0.0), (0.5, 0.25, 0.25), (1.0, 0.0, 1.0)):
+        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 4, probe=(ph, REG0 + 13))
+        steps = [probed[i + 1][1] for i in starts(probed, 0)]
+        share1 = steps.count(0) / len(steps)
+        share2 = steps.count(-256) / len(steps)
+        assert abs(share1 - x1) < 0.12 and abs(share2 - x2) < 0.12, 'x1 %.2f, x2 %.2f at Amount %.1f' % (share1, share2, amount)
+    assert changed(prog, (0.5, 0.5, 0.5)) > 0.5, 'the cloud sounds like the input'
+    db = level_db(prog, (1.0, 0.0, 0.5), n=65536)
+    assert abs(db - TARGET_DB) < 1.5, 'level with every grain playing is %.1f dB' % db
+
+
+def check_notestutter(prog):
+    capf, sl, g, rg = REG0 + 7, REG0 + 8, REG0 + 10, REG0 + 11
+    x = phrase()
+    # With the shortest slice every pick of the phrase is caught once, on time.
+    _, probed = run(prog, (0.5, 0.0, 0.0), x, probe=(capf,))
+    ts = rises(probed)
+    assert on_picks(ts), 'catches at %s' % ['%.2f' % t for t in ts]
+    # Time sets the slice, 40 ms to 400 ms.
+    for lag, want in ((0.0, 40), (0.5, 126), (1.0, 400)):
+        _, probed = run(prog, (0.5, 0.0, lag), x[:8192], probe=(sl,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Time %.1f' % lag
+    # Rate sets the repeats: they die out at noon and go on at full Rate.
+    for rate, alive in ((0.5, False), (1.0, True)):
+        out, _ = run(prog, (rate, 0.0, 0.5), x + [0.0] * 32768 * 2)
+        assert (secs(out, 9.5) > 1e-3) == alive, 'repeats at Rate %.1f' % rate
+    # Amount sets the errors: no dropouts at zero, some at full.
+    for amount, lo, hi in ((0.0, 0, 0), (1.0, 3, 1000)):
+        _, probed = run(prog, (0.75, amount, 0.0), x, probe=(g, rg))
+        drops = sum(1 for i in range(1, len(probed)) if probed[i][1] == 0 < probed[i][0] and probed[i - 1][1] > 0)
+        assert lo <= drops <= hi, '%d dropouts at Amount %.1f' % (drops, amount)
+
+
+def check_strum(prog):
+    capf, pp, gate, gain = REG0 + 7, REG0 + 11, REG0 + 16, REG0 + 14
+    x = phrase()
+    _, probed = run(prog, (0.5, 0.0, 0.5), x, probe=(capf,))
+    ts = rises(probed)
+    assert on_picks(ts), 'catches at %s' % ['%.2f' % t for t in ts]
+    # Rate sets the tick, 200 ms down to 60 ms.
+    for rate, want in ((0.0, 200), (0.5, 110), (1.0, 60)):
+        _, probed = run(prog, (rate, 0.0, 0.5), [0.0] * 4, probe=(pp,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.03, 'tick at Rate %.1f' % rate
+    # Time sets how long the chain lasts: it dies out at noon and holds at full.
+    for lag, alive in ((0.5, False), (1.0, True)):
+        out, _ = run(prog, (0.5, 0.0, lag), x + [0.0] * 32768 * 2)
+        assert (secs(out, 9.5) > 1e-3) == alive, 'chain at Time %.1f' % lag
+    # Amount sets the rests, none to 1 in 2.
+    for amount, lo, hi in ((0.0, 0.0, 0.0), (1.0, 0.4, 0.6)):
+        _, probed = run(prog, (1.0, amount, 1.0), [0.0] * 32768 * 3, probe=(gate,))
+        quiet = sum(1 for p in probed if p[0] < ONE // 2) / len(probed)
+        assert lo <= quiet <= hi, '%.2f of the time rests at Amount %.1f' % (quiet, amount)
+
+
+def check_cdskip(prog):
+    cl, cur = REG0 + 2, REG0 + 3
+    for lag, want in ((0.0, 20), (0.5, 71), (1.0, 250)):
+        _, probed = run(prog, (0.5, 0.0, lag), [0.0] * 4, probe=(cl,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Time %.1f' % lag
+    # Rate sets the odds that a slice sticks: never at zero, and stuck runs
+    # of several slices at full.
+    for rate, lo, hi in ((0.0, 0, 0), (0.5, 1, 8), (1.0, 4, 30)):
+        _, probed = run(prog, (rate, 0.0, 0.3), [0.0] * 32768 * 3, probe=(cur, cl))
+        runs, n = [], 0
+        for i in range(1, len(probed)):
+            if probed[i][0] != probed[i - 1][0]:
+                if probed[i][0] > 2 * probed[i][1] + 256:
+                    n += 1
+                else:
+                    runs.append(n)
+                    n = 0
+        longest = max(runs or [0])
+        assert lo <= longest <= hi, 'longest stuck run %d at Rate %.1f' % (longest, rate)
+    # With no Rate it is a clean echo of two slices at Julia's level, and
+    # Amount feeds it back.
+    x = guitarish(4096) + [0.0] * 32768
+    out, _ = run(prog, (0.0, 0.0, 0.5), x)
+    assert abs(peak_delay([abs(v) for v in out], 0) / 32.768 - 142 - 60) < 80, 'echo time'
+    assert secs(out, 0.6) < 1e-3, 'repeats with no Amount'
+    out, _ = run(prog, (0.0, 1.0, 0.5), x)
+    assert secs(out, 0.4) > 1e-3, 'no repeats at full Amount'
+    db = level_db(prog, (0.0, 0.0, 0.5), n=32768)
+    assert abs(db - TARGET_DB) < 1.0, 'level is %.1f dB' % db
+
+
+def check_roll(prog):
+    L, rf, ls = REG0 + 1, REG0 + 3, REG0 + 6
+    for lag, want in ((0.0, 80), (0.5, 190), (1.0, 450)):
+        _, probed = run(prog, (0.5, 0.5, lag), [0.0] * 4, probe=(L,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Time %.1f' % lag
+    x = guitarish(32768 * 6)
+
+    def rolls(pots):
+        """For each roll, the repeat lengths it plays, in samples."""
+        _, probed = run(prog, pots, x, probe=(rf, ls))
+        out, i = [], 1
+        while i < len(probed):
+            if probed[i][0] > 0:
+                j = i
+                while j < len(probed) and probed[j][0] > 0:
+                    j += 1
+                out.append(sorted({p[1] >> 8 for p in probed[i:j]}, reverse=True))
+                i = j
+            i += 1
+        return out
+    # Rate sets the odds of a roll: none at zero.
+    assert not rolls((0.0, 1.0, 0.5)), 'rolls at Rate zero'
+    # Amount sets the depth: one stage at zero, up to four at full, each half
+    # the last.
+    assert all(len(r) == 1 for r in rolls((0.7, 0.0, 0.5))), 'deep rolls at Amount zero'
+    rs = rolls((0.7, 1.0, 0.5))
+    assert {len(r) for r in rs} == {1, 2, 3, 4}, 'depths %s' % sorted({len(r) for r in rs})
+    assert all(r[k + 1] * 2 == r[k] for r in rs for k in range(len(r) - 1)), 'stages do not halve'
+    # A roll replays the slice at the input's level.
+    out, probed = run(prog, (1.0, 0.0, 0.5), x, probe=(rf,))
+    on = [o for o, p in zip(out[32768:], probed[32768:]) if p[0] > 0]
+    db = 20 * math.log10(rms(on) / rms(x))
+    assert -2.5 < db < 1.5, 'roll level %.1f dB' % db
+
+
+def check_freezeshards(prog):
+    fz, inc, on = REG0 + 4, REG0 + 14, REG0 + 18
+    for lag, want in ((0.0, 30), (0.5, 60), (1.0, 120)):
+        assert abs(grain_ms(prog, (0.5, 0.5, lag), inc) - want) < want * 0.03, 'fragment at Time %.1f' % lag
+    x = phrase() + [0.0] * 32768 * 3
+    out, probed = run(prog, (1.0, 0.0, 0.5), x, probe=(fz,))
+    # The buffer freezes 0.6 s after a pick that no other pick follows within
+    # 0.6 s. A strummed chord freezes 0.6 s after its last strings.
+    frz = rises(probed)
+    assert len(frz) >= 2 and all(any(0.58 < f - k < 0.68 for k in PICKS) for f in frz), 'freezes at %s' % ['%.2f' % f for f in frz]
+    # The freeze holds the chord long after the guitar stops, at about its level.
+    assert secs(out, 10.5) > 0.2 * secs(x, 5.0), 'the freeze fades'
+    # While the arpeggio plays every 220 ms, nothing freezes and the output is quiet.
+    assert secs(out, 0.5, 1.0) < 0.1 * secs(x, 0.5, 1.0), 'sound during the arpeggio'
+    # Rate sets the odds that a fragment plays.
+    for rate, lo, hi in ((0.0, 0.03, 0.2), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 3, probe=(REG0 + 15, on))
+        ss = starts(probed, 0)
+        plays = sum(1 for i in ss if probed[i][1] < 0) / len(ss)
+        assert lo <= plays <= hi, '%.2f of fragments play at Rate %.1f' % (plays, rate)
+
+
+def check_chanceloop(prog):
+    S, L, gl = REG0 + 2, REG0 + 3, REG0 + 8
+    # Time is smoothed over 60 ms, so read the slice after a second.
+    for lag, want in ((0.0, 40), (0.5, 66), (1.0, 108)):
+        _, probed = run(prog, (0.5, 0.5, lag), [0.0] * 32768, probe=(S, L))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Time %.1f' % lag
+        assert probed[-1][1] == 8 * probed[-1][0], 'loop is not 8 slices'
+    x = guitarish(32768) + [0.0] * 32768 * 2
+    # At zero Amount nothing records. At full every slice records, so the loop
+    # is an echo one loop long at the input's level, and the silence after
+    # the input empties it.
+    out, _ = run(prog, (0.0, 0.0, 0.5), x)
+    assert max(abs(v) for v in out) < 1e-3, 'records at Amount zero'
+    out, _ = run(prog, (0.0, 1.0, 0.5), x)
+    assert abs(20 * math.log10(secs(out, 0.7) / secs(x, 0.2)) - 0) < 1.0, 'loop level'
+    assert secs(out, 2.5) < 1e-3, 'the loop holds the silence back'
+    # At Amount noon the loop keeps some of the input after it stops.
+    out, _ = run(prog, (0.0, 0.5, 0.5), x)
+    assert secs(out, 1.5) > 0.05 * secs(x, 0.2), 'the loop empties at once'
+    # Rate sets the glitches: none at zero, about a third of the slices at full,
+    # because the slice after a glitch always plays plain.
+    for rate, lo, hi in ((0.0, 0.0, 0.0), (1.0, 0.22, 0.45)):
+        _, probed = run(prog, (rate, 0.5, 0.5), [0.0] * 32768 * 3, probe=(gl,))
+        share = sum(1 for p in probed if p[0] > 0) / len(probed)
+        assert lo <= share <= hi, '%.2f of slices glitch at Rate %.1f' % (share, rate)
+
+
+def check_packetloss(prog):
+    P, bad, rep = REG0 + 2, REG0 + 4, REG0 + 6
+    for lag, want in ((0.0, 10), (0.5, 35), (1.0, 120)):
+        _, probed = run(prog, (0.5, 0.5, lag), [0.0] * 4, probe=(P,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.05, 'packet at Time %.1f' % lag
+    # With no Rate the guitar passes unchanged, without delay.
+    x = guitarish(32768)
+    out, _ = run(prog, (0.0, 1.0, 0.5), x)
+    assert rms([o - i for o, i in zip(out, x)]) < 1e-3 * rms(x), 'the guitar does not pass clean'
+
+    def bursts(pots):
+        """The lengths of the bursts, in packets, and the share that repeat."""
+        _, probed = run(prog, pots, [0.0] * 32768 * 6, probe=(bad, rep, P))
+        lens, reps, i = [], 0, 1
+        while i < len(probed):
+            if probed[i][0] > 0 >= probed[i - 1][0]:
+                j = i
+                while j < len(probed) and probed[j][0] > 0:
+                    j += 1
+                lens.append(round((j - i) / ((probed[i][2] >> 8) + 1)))
+                reps += probed[i][1] > 0
+                i = j
+            i += 1
+        return lens, reps / max(len(lens), 1)
+    # Amount sets the burst length: one packet at zero, many at full. Three
+    # bursts in four repeat.
+    lens, _ = bursts((1.0, 0.0, 0.5))
+    assert lens and set(lens) == {1}, 'bursts of %s packets at Amount zero' % sorted(set(lens))
+    lens, reps = bursts((0.5, 1.0, 0.5))
+    assert max(lens) >= 8 and 0.55 < reps < 0.95, 'bursts up to %d packets, %.2f repeat' % (max(lens), reps)
+
+
 CHECKS = {
     'julia': check_julia,
     'juliatri': check_julia,
@@ -1396,6 +1629,14 @@ CHECKS = {
     'ebb': check_ebb,
     'brake': check_brake,
     'melt': check_melt,
+    'cloud': check_cloud,
+    'notestutter': check_notestutter,
+    'strum': check_strum,
+    'cdskip': check_cdskip,
+    'roll': check_roll,
+    'freezeshards': check_freezeshards,
+    'chanceloop': check_chanceloop,
+    'packetloss': check_packetloss,
 }
 
 

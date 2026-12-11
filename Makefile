@@ -4,7 +4,7 @@
 # with no patch keeps its old program. Patches in patches/ that are not in
 # PATCHES are kept and checked, but not flashed.
 
-PATCHES = julia juliatri vibe phaser tremolo harmonic momentumpick momentum
+PATCHES = notestutter strum roll chanceloop freezeshards cloud cdskip packetloss
 
 BANK = build/bank.bin
 
