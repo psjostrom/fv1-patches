@@ -7,7 +7,8 @@ slots to drag patches into and a Flash button. It lists every patch by
 category, and each patch has a menu that puts it in a slot, so no patch has
 to be dragged up the page. On the chip shows the eight patches on the chip,
 in Mode order. Every patch card carries a 1 to 5 star rating and a notes box,
-saved to notes.json in the repo, so each card shows the same notes. Every
+saved to notes.json, so each card shows the same notes. git ignores
+notes.json, so the notes stay private. Every
 card also plays a clip through the patch at the knob settings chosen on it,
 rendered by tools/listen.py.
 
@@ -94,9 +95,12 @@ def save_note(key, stars, note):
     else:
         notes.pop(key, None)
     # Write a new file and move it into place, so a crash never leaves half a file.
-    tmp = NOTES.with_suffix('.tmp')
+    # notes.json can be a link to a file kept outside the repo. Replacing the link's
+    # target keeps the link.
+    target = NOTES.resolve()
+    tmp = target.with_suffix('.tmp')
     tmp.write_text(json.dumps(notes, indent=2, sort_keys=True, ensure_ascii=False) + '\n')
-    tmp.replace(NOTES)
+    tmp.replace(target)
 
 
 def page():
