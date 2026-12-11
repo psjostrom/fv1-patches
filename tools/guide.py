@@ -607,8 +607,8 @@ RECIPE = '''  <section class="recipe" aria-labelledby="recipe-h">
     </div>
     <ul class="notes">
       <li><b>Time</b> is always a time: an echo, the length of a grain, fragment or snapshot, or how far back a patch reaches into what you just played.</li>
-      <li><b>Mix</b> is the Arachnid's own dry/wet blend. Every patch outputs only its wet signal: fully dry is bypass, noon is the classic blend, and fully wet is the effect alone.</li>
-      <li>All eight sit at the same wet level as Julia, which matched your dry signal by ear. Patches with gaps or rests match it with everything playing, so they sit quieter at sparser settings. The patches with feedback turn it down once they get loud, so they swell but do not clip.</li>
+      <li><b>Mix</b> is the Arachnid's own dry/wet blend. Most patches output only their wet signal: fully dry is bypass, noon is the classic blend, and fully wet is the effect alone. A patch that passes the dry signal itself says so in its Mix line and wants Mix fully wet.</li>
+      <li>All eight sit at the same wet level as Julia, which matched the dry signal by ear. Patches with gaps or rests match it with everything playing, so they sit quieter at sparser settings. The patches with feedback turn it down once they get loud, so they swell but do not clip.</li>
     </ul>
   </section>
 '''
