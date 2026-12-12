@@ -4,6 +4,23 @@ Rules for agents that work on these patches. When `AGENTS.local.md` exists next
 to this file, read it too. It holds the owner's private notes: their gear, their
 verdicts on the patches and how they test on the pedal. git ignores it.
 
+## Knobs
+
+Every patch follows one model, so a knob always does the same kind of thing.
+Clockwise always means more.
+
+- Rate (POT0) is how fast or how often: an LFO's speed, the odds of an event, or how
+  many pieces play.
+- Time (POT1) is how long: a delay or echo time, a decay, a loop length, or the
+  length of each piece. The length of a grain, fragment, slice, step or tick is
+  always on Time, with longer pieces clockwise.
+- Amount (POT2) is how much: depth, feedback or variation.
+
+A tremolo-like patch keeps Tremolo's Rate and Amount, and its Time sets the
+character of the wave. A modulation patch with no delay time to set uses Time the
+same way. When a patch has a second length besides its piece length, fix the second
+length as a constant rather than put it on Rate or Amount.
+
 ## Patches
 
 - Every tremolo-like patch handles Rate and Amount exactly like Tremolo.

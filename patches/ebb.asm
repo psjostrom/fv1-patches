@@ -5,28 +5,35 @@
 ; from a random point about 63 ms behind the playhead. Halfway through A,
 ; grain B starts at the point A has reached and plays backwards from there
 ; while A fades out, so the music turns around inside a crossfade. Every half
-; grain gets a random length, so the turns do not fall on a beat. Feedback
-; sends the grains back into the buffer, where later grains fold them again.
-; Each new note pushes the grains down within 40 ms, as in Undertow, and the
-; harder the note starts, the further they sink, up to 20 dB. They stay down
-; for the hold that Time sets, then rise back over about half a second. The
-; grains keep forming while they are down, so they rise full. The program
-; outputs only the grains. Mix at noon rocks them under the guitar, and Mix
-; fully wet is the grains alone.
+; grain gets a random length, so the turns do not fall on a beat. Each grain
+; plays with the odds that Rate sets and otherwise stays silent, so the turns
+; run from sparse to constant. Feedback sends the grains back into the buffer,
+; where later grains fold them again. Each new note pushes the grains down
+; within 40 ms, as in Undertow, and the harder the note starts, the further
+; they sink, up to 20 dB. They stay down for 445 ms, then rise back over about
+; half a second. The grains keep forming while they are down, so they rise
+; full. The program outputs only the grains. Mix at noon rocks them under the
+; guitar, and Mix fully wet is the grains alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   how fast it turns: grain length 300 ms down to
-;                            70 ms, each half stretched or shrunk at random
-;                            by up to a sixth of an octave
-;   Control 2 (POT1)  Time   how long the grains stay down after a new note,
-;                            100 ms to 2 s, exponential
+;   Control 1 (POT0)  Rate   density: the odds that a grain plays, from
+;                            1 in 4 to every grain, 5 in 8 at noon
+;   Control 2 (POT1)  Time   grain length, 70 ms to 300 ms, exponential,
+;                            each half stretched or shrunk at random by up
+;                            to a sixth of an octave
 ;   Control 3 (POT2)  Amount repeats: feedback up to 70 %
 ;
 ; A forward grain reads one fixed distance back. A backward grain starts at
 ; that same distance and moves two samples further back each sample, which
 ; plays the music in reverse at normal speed. The two grains share one phase:
 ; grain A starts when it wraps and grain B when it passes a quarter, so their
-; triangle windows always sum to one.
+; triangle windows always sum to one. Each grain decides at its start whether
+; it plays. A silent grain A sets ga to zero, and a silent grain B sets its
+; read point to zero. Either zero skips the read, so the grain adds nothing
+; from one window zero to the next. Grain B still starts where a silent
+; grain A would have got to. The low 16 bits of the random number decide,
+; and the top bits pick the start point and the length, so the choices do
+; not follow each other.
 ;
 ; A new note is the input's 15 ms level rising 2 dB above its 100 ms level
 ; and above -60 dB. The program compares their logarithms, so the jump is a
@@ -34,16 +41,15 @@
 ; and 5 dB sinks them fully, so a pick sinks them but a level that wavers,
 ; like a chorused note, barely moves them. Each new note restarts a count of
 ; the hold. While the hold runs, the grains stay at the deepest dip since the
-; hold began. cnt holds minus the samples left, in units of 2^-16, so a full
-; count is two seconds.
+; hold began. cnt holds minus the samples left, in units of 2^-14, so a full
+; count is half a second.
 
-	equ	INC_LO		-0.8914		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Rate + jitter)):
-	equ	INC_SPAN	0.1312		; 300 ms grains to 70 ms grains, 145 ms at noon
+	equ	INC_LO		-0.7598		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Time + jitter)):
+	equ	INC_SPAN	-0.13245	; 70 ms grains to 300 ms grains, 145 ms at noon
 	equ	JITTER		0.0104		; a sixth of an octave, in EXP units
 	equ	LAG		0.063		; forward grains start 63 ms back,
 	equ	SCATTER		0.3		; scattered by up to 30 %
-	equ	H_LO		-0.2701		; hold = 2 * 2 ^ (16 * (H_LO + H_SPAN * Time)) seconds:
-	equ	H_SPAN		0.2701		; 100 ms to 2 s, 450 ms at noon
+	equ	H_FULL		0x8e0800	; the hold, minus 14588 samples, 445 ms, in units of 2^-14
 	equ	J_LO		0.0208		; 2 dB, in 16ths of an octave
 	equ	FLOOR		0.0009765625	; -60 dB, the smallest SOF offset
 	equ	DEPTH		0.9		; -20 dB at the deepest
@@ -60,28 +66,27 @@
 	equ	ph		REG0		; grain phase, 0 to 0.5 per grain
 	equ	inc		REG1
 	equ	jit		REG2
-	equ	two		REG3		; two samples, d / 32768
+	equ	two		REG3		; two samples, d / 32768, and one count
 	equ	env		REG4
 	equ	rnd		REG5		; shift register, stepped every sample
-	equ	offa		REG6		; where each grain reads, d / 32768
+	equ	offa		REG6		; where each grain reads, d / 32768. offb is 0 if B is silent.
 	equ	offb		REG7
 	equ	tmp		REG8
 	equ	wa		REG9		; grain A's window. Grain B's is 1 - wa.
 	equ	lp		REG10
 	equ	fb		REG11		; last output, before the output gain
-	equ	step		REG12		; one count, 2^-16
+	equ	g		REG12		; -1 if a grain that starts now plays, else 0
 	equ	lev		REG13		; input level
 	equ	slow		REG14		; the level, slower
 	equ	cnt		REG15		; minus the hold left
 	equ	duck		REG16		; how far the grains are down, 0 to 1, smoothed
 	equ	gain		REG17		; 1 - DEPTH * duck
 	equ	held		REG18		; the deepest dip since the hold began
+	equ	ga		REG19		; -1 while grain A plays, 0 while it is silent
 
 	; The chip zeroes every register when a program loads, so only the
 	; constants and the seed need setting.
 	skp	RUN,main
-	or	0x000080
-	wrax	step,0
 	or	0x000200
 	wrax	two,0
 	or	0x5a3c96
@@ -118,11 +123,21 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT0
+	ldax	POT1
 	sof	INC_SPAN,INC_LO
 	rdax	jit,1.0
 	exp	1.0,0
 	wrax	inc,0
+
+	; Bits 15 to 0 of rnd are uniform below 2^-7. A grain that starts now
+	; plays when they fall below (1/4 + 0.76 * Rate) / 128, so every grain
+	; plays from Rate 0.99.
+	ldax	rnd
+	and	0x00ffff
+	rdax	POT0,-0.76/128
+	sof	1.0,-0.25/128
+	and	0x800000
+	wrax	g,0
 
 	; A new note restarts the hold and sinks the grains by its jump, while
 	; the hold runs. Once it has run out, the grains come back up. A note
@@ -149,15 +164,11 @@ rdone:	wrax	rnd,0
 	maxx	held,1.0
 	maxx	duck,1.0
 	wrax	held,0
-	ldax	POT1
-	sof	H_SPAN,H_LO
-	exp	1.0,0
-	and	0x7fff80
-	sof	-1.0,0
+	or	H_FULL
 	skp	0,hold
 count:	ldax	cnt
 	skp	ZRO,up
-	rdax	step,1.0
+	rdax	two,1.0
 hold:	wrax	cnt,0
 	ldax	held
 	rdfx	duck,K_DOWN
@@ -171,8 +182,8 @@ level:	sof	-DEPTH,0.999
 
 	; Grain A starts when the phase wraps, at LAG * (1 + scatter * random),
 	; and plays forwards. Grain B starts when the phase passes a quarter, where
-	; A has got to, and plays backwards. Each start draws a new length for the
-	; next half grain.
+	; A has got to, and plays backwards. Each start draws whether the grain
+	; plays and a new length for the next half grain.
 	ldax	ph
 	rdax	inc,1.0
 	wrax	ph,1.0
@@ -183,6 +194,8 @@ level:	sof	-DEPTH,0.999
 	sof	2*SCATTER*LAG,(1-SCATTER)*LAG
 	and	0x7fff00
 	wrax	offa,0
+	ldax	g
+	wrax	ga,0
 	ldax	rnd
 	sof	2*JITTER,-JITTER
 	wrax	jit,0
@@ -191,27 +204,32 @@ nowrap:	ldax	ph
 	skp	NEG,nob
 	rdax	inc,-1.0
 	skp	GEZ,nob
+	ldax	g
+	skp	ZRO,boff
 	ldax	offa
-	wrax	offb,0
+boff:	wrax	offb,0
 	ldax	rnd
 	sof	2*JITTER,-JITTER
 	wrax	jit,0
 
 nob:	ldax	offb
+	skp	ZRO,bout
 	rdax	two,1.0
 	wrax	offb,1.0
 	wrax	ADDR_PTR,0
 	rmpa	1.0
-	wrax	tmp,0
+bout:	wrax	tmp,0
 	ldax	ph
 	sof	1.9999,-0.5
 	absa
 	sof	-1.9999,0.999			; triangle window, 1 - |4 phase - 1|
 	wrax	wa,0
+	ldax	ga
+	skp	ZRO,aout
 	ldax	offa
 	wrax	ADDR_PTR,0
 	rmpa	1.0
-	rdax	tmp,-1.0
+aout:	rdax	tmp,-1.0
 	mulx	wa
 	rdax	tmp,1.0				; B + wa * (A - B)
 

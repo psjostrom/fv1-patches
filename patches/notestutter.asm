@@ -6,20 +6,20 @@
 ; before the pick, into a loop. Then the slice repeats back to back, each
 ; repeat cut clean with 4 ms fades, so the note stutters in a rhythm that the
 ; slice length sets. Each repeat after the first may suffer an error, with the
-; odds that Amount sets: half of the errors play the slice backwards, a
+; odds that Rate sets: half of the errors play the slice backwards, a
 ; quarter play its first half at half speed, an octave down, and a quarter
 ; drop the repeat out, which leaves a gap. The repeats fade by the factor that
-; Rate sets, and at full Rate they never fade. A new note is caught once the
-; stutter has played two repeats, so a fast phrase stutters its notes now and
-; then, and a pause lets the next note in at once. The program outputs only
-; the stutter, which goes quiet while a new slice is recorded. Mix at noon
-; sets the stutter beside the guitar.
+; Amount sets, and at full Amount they never fade. A new note is caught once
+; the stutter has played two repeats, so a fast phrase stutters its notes now
+; and then, and a pause lets the next note in at once. The program outputs
+; only the stutter, which goes quiet while a new slice is recorded. Mix at
+; noon sets the stutter beside the guitar.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   repeats: each repeat at 35 % of the last up to
-;                            100 %, 68 % at noon
+;   Control 1 (POT0)  Rate   error odds per repeat, none to 6 in 10
 ;   Control 2 (POT1)  Time   slice length, 40 ms to 400 ms, exponential
-;   Control 3 (POT2)  Amount error odds per repeat, none to 6 in 10
+;   Control 3 (POT2)  Amount repeats: each repeat at 35 % of the last up to
+;                            100 %, 68 % at noon
 ;
 ; A new note is a pick: the input's treble, above about 6 kHz, rising 4 dB
 ; in its 7.5 ms level above its 100 ms level. A pick is bright and a ringing
@@ -37,7 +37,7 @@
 
 	equ	S_LO		-0.2905		; S = 2 ^ (16 * (S_LO + S_SPAN * Time)) seconds:
 	equ	S_SPAN		0.2076		; 40 ms to 400 ms, 126 ms at noon
-	equ	D_LO		0.35		; gain per repeat: D_LO + D_SPAN * Rate
+	equ	D_LO		0.35		; gain per repeat: D_LO + D_SPAN * Amount
 	equ	D_SPAN		0.65
 	equ	ERR_MAX		0.6
 	equ	J_LO		0.0415		; 4 dB, in 16ths of an octave
@@ -152,8 +152,8 @@ rec:	sof	0,0.999
 	wrax	capf,0
 	skp	0,play
 
-	; Each repeat after the first starts with the gain cut by Rate and, with
-	; the odds that Amount sets, an error. Bits 22 to 16 decide the error and
+	; Each repeat after the first starts with the gain cut by Amount and, with
+	; the odds that Rate sets, an error. Bits 22 to 16 decide the error and
 	; bits 9 and 8 its kind: 0 drops the repeat out, 1 plays it at x0.5, and
 	; 2 and 3 play it backwards.
 cnt:	ldax	c
@@ -165,7 +165,7 @@ cnt:	ldax	c
 	ldax	wait
 	sof	1.0,0.0009765625
 	wrax	wait,0
-	ldax	POT0
+	ldax	POT2
 	sof	D_SPAN,D_LO
 	mulx	g
 	wrax	g,1.0
@@ -175,7 +175,7 @@ cnt:	ldax	c
 	wrax	stp,0
 	ldax	rnd
 	and	0x7f0000
-	rdax	POT2,-ERR_MAX
+	rdax	POT0,-ERR_MAX
 	skp	GEZ,play
 	ldax	rnd
 	and	0x000300

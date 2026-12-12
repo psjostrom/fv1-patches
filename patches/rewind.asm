@@ -2,23 +2,22 @@
 ; backwards.
 ;
 ; Two grains take turns. Grain A plays forwards at normal speed from a random
-; point behind the playhead, about as far back as Time sets. Halfway through
-; A, grain B starts at the point A has reached and plays backwards from there
-; while A fades out, so the music turns around inside a crossfade instead of
-; at one instant. Halfway through B, a new grain A starts fresh from about as
-; far back. Every half grain gets a random length, so the turns do not fall on
-; a beat. Feedback sends the grains back into the buffer, where later grains
-; fold them again. A slow wow
-; on the output drifts the pitch a few cents, like tape. The program outputs
-; only the grains. Mix at noon rocks them under the guitar, and Mix fully wet
-; is the rewind alone.
+; point about 63 ms behind the playhead. Halfway through A, grain B starts at
+; the point A has reached and plays backwards from there while A fades out,
+; so the music turns around inside a crossfade instead of at one instant.
+; Halfway through B, a new grain A starts fresh from about as far back. Every
+; half grain gets a random length, so the turns do not fall on a beat. Each
+; grain plays with the odds that Rate sets, and a silent grain leaves a gap.
+; Feedback sends the grains back into the buffer, where later grains fold
+; them again. A slow wow on the output drifts the pitch a few cents, like
+; tape. The program outputs only the grains. Mix at noon rocks them under the
+; guitar, and Mix fully wet is the rewind alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   how fast it turns: grain length 300 ms down to
-;                            70 ms, each half stretched or shrunk at random
-;                            by up to a sixth of an octave
-;   Control 2 (POT1)  Time   how far behind the forward grains start, 20 ms to
-;                            200 ms, exponential, scattered by up to 30 %
+;   Control 1 (POT0)  Rate   the odds that a grain plays, 25 % to every grain
+;   Control 2 (POT1)  Time   grain length, 70 ms to 300 ms, each half
+;                            stretched or shrunk at random by up to a sixth
+;                            of an octave
 ;   Control 3 (POT2)  Amount repeats: feedback up to 70 %
 ;
 ; A forward grain reads one fixed distance back. A backward grain starts at
@@ -28,15 +27,23 @@
 ; The two grains share one phase: grain A starts when it wraps and grain B
 ; when it passes a quarter, so their triangle windows always sum to one.
 ;
+; Each grain decides at its start whether it plays, from the low 16 bits of
+; the shift register, which are independent of the high bits that pick its
+; start point and length. Its gate is -1 to play or 0 for silence, and it
+; multiplies the grain's samples, so a silent grain is silent from one window
+; zero to the next. The gate inverts the grains, so the feedback and the
+; output gain are negative to turn them back.
+;
 ; The wow moves a short delay with a 0.5 Hz sine, read between samples. Its
 ; positions are in units of 2048 samples (d / 2048), so the sub-sample part
 ; sits in the low 12 bits. The wow line sits at the top of delay memory.
 
-	equ	INC_LO		-0.8914		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Rate + jitter)):
-	equ	INC_SPAN	0.1312		; 300 ms grains to 70 ms grains, 145 ms at noon
+	equ	INC_LO		-0.7607		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Time + jitter)):
+	equ	INC_SPAN	-0.1312		; 70 ms grains to 300 ms grains, 145 ms at noon
 	equ	JITTER		0.0104		; a sixth of an octave, in EXP units
-	equ	LAG_LO		-0.3527		; b = 2 ^ (16 * (LAG_LO + LAG_SPAN * Time)) seconds:
-	equ	LAG_SPAN	0.2076		; 20 ms to 200 ms, 63 ms at noon
+	equ	ODDS_LO		0.25		; odds that a grain plays: ODDS_LO + ODDS_SPAN * Rate,
+	equ	ODDS_SPAN	0.76		; every grain from Rate 0.99
+	equ	LAG		0.06337		; forward grains start LAG * (1 +- SCATTER) back, in seconds
 	equ	SCATTER		0.3
 	equ	FB_MAX		0.7
 	equ	WOW_INC		64		; 0.5 Hz: 0.5 / 32768 * 0.5 * 2^23
@@ -52,7 +59,7 @@
 	equ	ph		REG0		; grain phase, 0 to 0.5 per grain
 	equ	inc		REG1
 	equ	jit		REG2
-	equ	lag		REG3		; d / 32768
+	equ	ga		REG3		; grain A's gate, -1 to play, 0 for silence
 	equ	two		REG4		; two samples, d / 32768
 	equ	env		REG5
 	equ	rnd		REG6		; shift register, stepped every sample
@@ -66,7 +73,8 @@
 	equ	tap0		REG14
 	equ	diff		REG15
 	equ	lp		REG16
-	equ	fb		REG17		; last output, before the output gain
+	equ	fb		REG17		; last output, inverted, before the output gain
+	equ	gb		REG18		; grain B's gate
 
 	skp	RUN,main
 	clr
@@ -90,7 +98,7 @@ main:	ldax	fb
 	skp	GEZ,fbok
 	clr
 fbok:	mulx	POT2
-	sof	FB_MAX,0
+	sof	-FB_MAX,0
 	mulx	fb
 	rdax	ADCL,1.0
 	wra	buf,0
@@ -109,20 +117,16 @@ rlo:	ldax	rnd
 rdone:	wrax	rnd,0
 
 	ldax	POT1
-	sof	LAG_SPAN,LAG_LO
-	exp	1.0,0
-	wrax	lag,0
-
-	ldax	POT0
 	sof	INC_SPAN,INC_LO
 	rdax	jit,1.0
 	exp	1.0,0
 	wrax	inc,0
 
-	; Grain A starts when the phase wraps, at lag * (1 + scatter * random),
+	; Grain A starts when the phase wraps, at LAG * (1 + SCATTER * random),
 	; and plays forwards. Grain B starts when the phase passes a quarter, where
 	; A has got to, and plays backwards. Each start draws a new length for the
-	; next half grain.
+	; next half grain and the odds that the grain plays. The low 16 bits are
+	; uniform below 2^-7, so the odds are scaled to match.
 	ldax	ph
 	rdax	inc,1.0
 	wrax	ph,1.0
@@ -130,14 +134,18 @@ rdone:	wrax	rnd,0
 	skp	NEG,nowrap
 	wrax	ph,0
 	ldax	rnd
-	sof	2*SCATTER,-SCATTER
-	mulx	lag
-	rdax	lag,1.0
+	sof	2*SCATTER*LAG,(1-SCATTER)*LAG
 	and	0x7fff00
 	wrax	offa,0
 	ldax	rnd
 	sof	2*JITTER,-JITTER
 	wrax	jit,0
+	ldax	rnd
+	and	0x00ffff
+	rdax	POT0,-ODDS_SPAN/128
+	sof	1.0,-ODDS_LO/128
+	and	0x800000
+	wrax	ga,0
 nowrap:	ldax	ph
 	sof	1.0,-0.25
 	skp	NEG,nob
@@ -148,12 +156,19 @@ nowrap:	ldax	ph
 	ldax	rnd
 	sof	2*JITTER,-JITTER
 	wrax	jit,0
+	ldax	rnd
+	and	0x00ffff
+	rdax	POT0,-ODDS_SPAN/128
+	sof	1.0,-ODDS_LO/128
+	and	0x800000
+	wrax	gb,0
 
 nob:	ldax	offb
 	rdax	two,1.0
 	wrax	offb,1.0
 	wrax	ADDR_PTR,0
 	rmpa	1.0
+	mulx	gb
 	wrax	tmp,0
 	ldax	ph
 	sof	1.9999,-0.5
@@ -163,9 +178,10 @@ nob:	ldax	offb
 	ldax	offa
 	wrax	ADDR_PTR,0
 	rmpa	1.0
+	mulx	ga
 	rdax	tmp,-1.0
 	mulx	wa
-	rdax	tmp,1.0				; B + wa * (A - B)
+	rdax	tmp,1.0				; -(B + wa * (A - B))
 	wra	wow,0
 
 	; Wow: a sine, t * (1.5 - 0.5 t^2) from a triangle t.
@@ -206,6 +222,6 @@ nob:	ldax	offb
 
 	rdfx	lp,K_LP
 	wrax	lp,1.0
-	wrax	fb,WET_GAIN
+	wrax	fb,-WET_GAIN
 	wrax	DACL,1.0
 	wrax	DACR,0

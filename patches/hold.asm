@@ -5,17 +5,18 @@
 ; scattered slices from just behind the playhead: a light cloud that follows
 ; you. The program compares your level with its recent peak. Once your playing
 ; falls below half that peak, recording stops. The loop keeps its last second,
-; and the grains keep scattering over the moment before the stop, so that
+; and the grains keep scattering over the 148 ms before the stop, so that
 ; moment holds as a pad. A note louder than half the peak starts recording
-; again with a 30 ms crossfade, and the pad lets go. A held pad fades at the
-; rate Amount sets. Silence and hum below about -60 dB never restart recording,
-; so the pad holds through a pause. The program outputs only the cloud. Mix at
-; noon lays the pad under the guitar, and Mix fully wet is the pad alone.
+; again with a 30 ms crossfade, and the pad lets go. Each grain plays with the
+; odds that Rate sets, and a silent grain leaves a gap. A held pad fades at
+; the rate Amount sets. Silence and hum below about -60 dB never restart
+; recording, so the pad holds through a pause. The program outputs only the
+; cloud. Mix at noon lays the pad under the guitar, and Mix fully wet is the
+; pad alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   grain length, 400 ms down to 50 ms
-;   Control 2 (POT1)  Time   how much of the moment before the stop the
-;                            grains scatter over, 40 ms to 550 ms, exponential
+;   Control 1 (POT0)  Rate   the odds that a grain plays, 25 % to every grain
+;   Control 2 (POT1)  Time   grain length, 50 ms to 400 ms
 ;   Control 3 (POT2)  Amount how long the pad lasts: it fades with a time
 ;                            constant of 2 s, 8 s at noon, and holds for good
 ;                            at full
@@ -31,13 +32,20 @@
 ; one sample further back every sample. agem counts the time since the stop
 ; minus one second, and holds at minus one second while recording. A new grain
 ; starts agem + len + scatter back, which the AND wraps into the loop: one
-; grain length plus up to Time before the stop, so a grain ends before the
+; grain length plus up to 148 ms before the stop, so a grain ends before the
 ; stop.
+;
+; Each grain decides at its start whether it plays, from the low 16 bits of
+; the shift register, which are independent of the high bits that pick its
+; start point. Its gate is -1 to play or 0 for silence, and it multiplies the
+; grain, so a silent grain is silent from one window zero to the next. The
+; gate inverts the grains, so the output gain is negative to turn them back.
 
-	equ	LEN_LO		-0.0826		; grain = 2 ^ (16 * (LEN_LO + LEN_SPAN * Rate)) seconds:
-	equ	LEN_SPAN	-0.1875		; 400 ms down to 50 ms, 141 ms at noon
-	equ	WIN_LO		-0.2902		; scatter = 2 ^ (16 * (WIN_LO + WIN_SPAN * Time)) seconds:
-	equ	WIN_SPAN	0.2363		; 40 ms to 550 ms, 148 ms at noon
+	equ	LEN_LO		-0.2701		; grain = 2 ^ (16 * (LEN_LO + LEN_SPAN * Time)) seconds:
+	equ	LEN_SPAN	0.1875		; 50 ms to 400 ms, 141 ms at noon
+	equ	WIN		0.14865		; grains start up to WIN seconds further back
+	equ	ODDS_LO		0.25		; odds that a grain plays: ODDS_LO + ODDS_SPAN * Rate,
+	equ	ODDS_SPAN	0.76		; every grain from Rate 0.99
 	equ	FLOOR		0.0009765625	; -60 dB, the smallest SOF offset
 	equ	K_ENV		0.002		; 15 ms level
 	equ	K_REC		0.001		; 30 ms crossfade
@@ -48,8 +56,8 @@
 	equ	pha		REG0		; grain phases, 0 to 0.5 per grain
 	equ	phb		REG1
 	equ	inc		REG2
-	equ	len		REG3		; grain length, d / 32768
-	equ	win		REG4		; how far the grain starts scatter, d / 32768
+	equ	lena		REG3		; grain length plus agem, d / 32768
+	equ	ga		REG4		; grain A's gate, -1 to play, 0 for silence
 	equ	rnd		REG5		; shift register, stepped every sample
 	equ	tmp		REG6
 	equ	env		REG7		; input level
@@ -61,6 +69,7 @@
 	equ	offa		REG13		; where each grain reads, whole samples
 	equ	offb		REG14
 	equ	sum		REG15
+	equ	gb		REG16		; grain B's gate
 
 	skp	RUN,main
 	clr
@@ -83,18 +92,15 @@ main:	ldax	ADCL
 	sof	0.00048828125,0			; -pk * 2^-18
 	rdax	pk,1.0
 	maxx	env,1.0
-	wrax	pk,0
+	wrax	pk,-0.5
 
 	; Record while level > peak / 2 + FLOOR. While frozen, agem counts up and
 	; the OR wraps it from 0 back to minus one second.
-	ldax	env
-	rdax	pk,-0.5
+	rdax	env,1.0
 	sof	1.0,-FLOOR
 	skp	NEG,frz
-	clr
-	or	0x800000
-	wrax	agem,0
-	or	0x7fffff
+	sof	0,-1.0
+	wrax	agem,-1.0			; -1 times -1 saturates to 1
 	skp	0,smooth
 frz:	ldax	agem
 	rdax	onesmp,1.0
@@ -123,21 +129,18 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	; The grain length, and the phase step 0.5 / length = 2 ^ (16 * (-1 - x)).
-	ldax	POT0
+	; The grain length plus agem, and the phase step 0.5 / length
+	; = 2 ^ (16 * (-1 - x)).
+	ldax	POT1
 	sof	LEN_SPAN,LEN_LO
 	wrax	tmp,1.0
 	exp	1.0,0
-	wrax	len,0
+	rdax	agem,1.0
+	wrax	lena,0
 	ldax	tmp
 	sof	-1.0,-1.0
 	exp	1.0,0
 	wrax	inc,0
-
-	ldax	POT1
-	sof	WIN_SPAN,WIN_LO
-	exp	1.0,0
-	wrax	win,0
 
 	; fade = max(fade * (1 - 2^-16 * (1 - Amount)^2), rec). The product is
 	; negative, so truncation still takes at least one step off a small fade.
@@ -154,19 +157,24 @@ dok:	wrax	tmp,1.0
 	maxx	rec,1.0
 	wrax	fade,0
 
-	; Grain A. A new grain starts agem + len + scatter * random back.
+	; Grain A. A new grain starts agem + len + WIN * random back. The low 16
+	; bits are uniform below 2^-7, so the odds are scaled to match.
 	ldax	pha
 	rdax	inc,1.0
 	wrax	pha,1.0
 	sof	1.0,-0.5
 	skp	NEG,runa
 	wrax	pha,0
-	ldax	rnd
-	mulx	win
-	rdax	len,1.0
-	rdax	agem,1.0
+	ldax	lena
+	rdax	rnd,WIN
 	and	0x7fff00
 	wrax	offa,0
+	ldax	rnd
+	and	0x00ffff
+	rdax	POT0,-ODDS_SPAN/128
+	sof	1.0,-ODDS_LO/128
+	and	0x800000
+	wrax	ga,0
 runa:	ldax	offa
 	wrax	ADDR_PTR,0
 	rmpa	1.0
@@ -176,6 +184,7 @@ runa:	ldax	offa
 	absa
 	sof	-1.9999,0.999			; triangle window, 1 - |4 phase - 1|
 	mulx	tmp
+	mulx	ga
 	wrax	sum,0
 
 	; Grain B, half a grain later.
@@ -185,12 +194,16 @@ runa:	ldax	offa
 	sof	1.0,-0.5
 	skp	NEG,runb
 	wrax	phb,0
-	ldax	rnd
-	mulx	win
-	rdax	len,1.0
-	rdax	agem,1.0
+	ldax	lena
+	rdax	rnd,WIN
 	and	0x7fff00
 	wrax	offb,0
+	ldax	rnd
+	and	0x00ffff
+	rdax	POT0,-ODDS_SPAN/128
+	sof	1.0,-ODDS_LO/128
+	and	0x800000
+	wrax	gb,0
 runb:	ldax	offb
 	wrax	ADDR_PTR,0
 	rmpa	1.0
@@ -200,9 +213,10 @@ runb:	ldax	offb
 	absa
 	sof	-1.9999,0.999
 	mulx	tmp
-	rdax	sum,1.0
+	mulx	gb
+	rdax	sum,1.0				; -(A + B)
 
 	mulx	fade
-	sof	WET_GAIN,0
+	sof	-WET_GAIN,0
 	wrax	DACL,1.0
 	wrax	DACR,0

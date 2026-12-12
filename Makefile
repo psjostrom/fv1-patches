@@ -4,7 +4,7 @@
 # with no patch keeps its old program. Patches in patches/ that are not in
 # PATCHES are kept and checked, but not flashed.
 
-PATCHES = notestutter strum roll chanceloop freezeshards cloud cdskip packetloss
+PATCHES = parting chanceloop shards cloud octavecloud undertow tempofreeze freezeshards
 
 BANK = build/bank.bin
 

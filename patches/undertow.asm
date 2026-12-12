@@ -3,21 +3,21 @@
 ;
 ; Two grains take turns replaying slices of the last second backwards, as in
 ; Backwash, each from a random point 150 ms to 350 ms behind the playhead.
-; Amount feeds the cloud back through two diffusers, so the reversed swells
-; smear into a wash. Each new note pushes the cloud down within 40 ms, and
-; the harder the note starts, the further the cloud sinks, up to 20 dB. It
-; stays down for the hold that Time sets. Then it rises back over about half
-; a second. While you keep playing new notes, the guitar sits on top with the
-; cloud far under it. When you hold a note or stop, the cloud comes up around
-; it. The cloud keeps forming while it is down, so it rises full.
-; The program outputs only the cloud. Mix at noon floats it under the guitar,
-; and Mix fully wet is the cloud alone.
+; Each grain plays with the odds that Rate sets and otherwise stays silent, so
+; the cloud runs from sparse swells to an unbroken cloud. Amount feeds the
+; cloud back through two diffusers, so the reversed swells smear into a wash.
+; Each new note pushes the cloud down within 40 ms, and the harder the note
+; starts, the further the cloud sinks, up to 20 dB. It stays down for 445 ms.
+; Then it rises back over about half a second. While you keep playing new
+; notes, the guitar sits on top with the cloud far under it. When you hold a
+; note or stop, the cloud comes up around it. The cloud keeps forming while it
+; is down, so it rises full. The program outputs only the cloud. Mix at noon
+; floats it under the guitar, and Mix fully wet is the cloud alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   how often a new grain starts: grain length
-;                            300 ms down to 50 ms
-;   Control 2 (POT1)  Time   how long the cloud stays down after a new note,
-;                            100 ms to 2 s, exponential
+;   Control 1 (POT0)  Rate   density: the odds that a grain plays, from
+;                            half to every grain, 3 in 4 at noon
+;   Control 2 (POT1)  Time   grain length, 72 ms to 300 ms, exponential
 ;   Control 3 (POT2)  Amount wash: feedback up to 90 %
 ;
 ; A new note is the input's 15 ms level rising 2 dB above its 100 ms level
@@ -26,21 +26,24 @@
 ; 5 dB sinks it fully, so a pick sinks it but a level that wavers, like a
 ; chorused note, barely moves it. Each new note restarts a count of the hold.
 ; While the hold runs, the cloud stays at the deepest dip since the hold
-; began. cnt holds minus the samples left, in units of 2^-16, so a full count
-; is two seconds.
+; began. cnt holds minus the samples left, in units of 2^-14, so a full count
+; is half a second.
 ;
 ; A grain starts at its scattered point and moves two samples further back
 ; each sample, which plays the stretch before that point in reverse at normal
 ; speed. The two grains share one phase: grain A starts when it wraps and
 ; grain B when it passes a quarter, so their triangle windows always sum to
-; one.
+; one. Each grain decides at its start whether it plays. A silent grain sets
+; its read point to zero, and a read point of zero skips the read, so the
+; grain adds nothing from one window zero to the next. The low 16 bits of
+; the random number decide, and the top bits pick the start point, so the
+; two choices do not follow each other.
 
-	equ	INC_LO		-0.8914		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Rate)):
-	equ	INC_SPAN	0.1616		; 300 ms grains to 50 ms grains, 122 ms at noon
+	equ	INC_LO		-0.7620		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Time)):
+	equ	INC_SPAN	-0.1301		; 72 ms grains to 300 ms grains, 147 ms at noon
 	equ	NEAR		0.15		; grains start 150 ms back,
 	equ	SPREAD		0.2		; up to 350 ms back
-	equ	H_LO		-0.2701		; hold = 2 * 2 ^ (16 * (H_LO + H_SPAN * Time)) seconds:
-	equ	H_SPAN		0.2701		; 100 ms to 2 s, 450 ms at noon
+	equ	H_FULL		0x8e0800	; the hold, minus 14588 samples, 445 ms, in units of 2^-14
 	equ	J_LO		0.0208		; 2 dB, in 16ths of an octave
 	equ	FLOOR		0.0009765625	; -60 dB, the smallest SOF offset
 	equ	DEPTH		0.9		; -20 dB while down
@@ -59,11 +62,11 @@
 
 	equ	ph		REG0		; grain phase, 0 to 0.5 per grain
 	equ	inc		REG1
-	equ	step		REG2		; one count, 2^-16
-	equ	two		REG3		; two samples, d / 32768
+	equ	g		REG2		; -1 if a grain that starts now plays, else 0
+	equ	two		REG3		; two samples, d / 32768, and one count
 	equ	env		REG4
 	equ	rnd		REG5		; shift register, stepped every sample
-	equ	offa		REG6		; where each grain reads, d / 32768
+	equ	offa		REG6		; where each grain reads, d / 32768, 0 if silent
 	equ	offb		REG7
 	equ	lev		REG8		; input level
 	equ	slow		REG9		; the level, slower
@@ -79,8 +82,6 @@
 	; The chip zeroes every register when a program loads, so only the
 	; constants and the seed need setting.
 	skp	RUN,main
-	or	0x000080
-	wrax	step,0
 	or	0x000200
 	wrax	two,0
 	or	0x5a3c96
@@ -120,10 +121,20 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT0
+	ldax	POT1
 	sof	INC_SPAN,INC_LO
 	exp	1.0,0
 	wrax	inc,0
+
+	; Bits 15 to 0 of rnd are uniform below 2^-7. A grain that starts now
+	; plays when they fall below (1/4 + 0.76 * Rate) / 128, so every grain
+	; plays from Rate 0.99.
+	ldax	rnd
+	and	0x00ffff
+	rdax	POT0,-0.51/128
+	sof	1.0,-0.5/128
+	and	0x800000
+	wrax	g,0
 
 	; A new note restarts the hold and sinks the cloud by its jump, while the
 	; hold runs. Once it has run out, the cloud comes back up. A note during
@@ -150,15 +161,11 @@ rdone:	wrax	rnd,0
 	maxx	held,1.0
 	maxx	duck,1.0
 	wrax	held,0
-	ldax	POT1
-	sof	H_SPAN,H_LO
-	exp	1.0,0
-	and	0x7fff80
-	sof	-1.0,0
+	or	H_FULL
 	skp	0,hold
 count:	ldax	cnt
 	skp	ZRO,up
-	rdax	step,1.0
+	rdax	two,1.0
 hold:	wrax	cnt,0
 	ldax	held
 	rdfx	duck,K_DOWN
@@ -170,17 +177,20 @@ up:	wrax	held,0				; ACC is 0
 level:	sof	-DEPTH,0.999
 	wrax	gain,0
 
-	; Grain A starts when the phase wraps, 150 ms to 350 ms back.
+	; Grain A starts when the phase wraps, 150 ms to 350 ms back. A silent
+	; grain gets a read point of zero.
 	ldax	ph
 	rdax	inc,1.0
 	wrax	ph,1.0
 	sof	1.0,-0.5
 	skp	NEG,nowrap
 	wrax	ph,0
+	ldax	g
+	skp	ZRO,aoff
 	ldax	rnd
 	sof	SPREAD,NEAR
 	and	0x7fff00
-	wrax	offa,0
+aoff:	wrax	offa,0
 
 	; Grain B starts when the phase passes a quarter.
 nowrap:	ldax	ph
@@ -188,28 +198,32 @@ nowrap:	ldax	ph
 	skp	NEG,nob
 	rdax	inc,-1.0
 	skp	GEZ,nob
+	ldax	g
+	skp	ZRO,boff
 	ldax	rnd
 	sof	SPREAD,NEAR
 	and	0x7fff00
-	wrax	offb,0
+boff:	wrax	offb,0
 
 nob:	ldax	offb
+	skp	ZRO,bout
 	rdax	two,1.0
 	wrax	offb,1.0
 	wrax	ADDR_PTR,0
 	rmpa	1.0
-	wrax	tmp,0
+bout:	wrax	tmp,0
 	ldax	ph
 	sof	1.9999,-0.5
 	absa
 	sof	-1.9999,0.999			; triangle window, 1 - |4 phase - 1|
 	wrax	wa,0
 	ldax	offa
+	skp	ZRO,aout
 	rdax	two,1.0
 	wrax	offa,1.0
 	wrax	ADDR_PTR,0
 	rmpa	1.0
-	rdax	tmp,-1.0
+aout:	rdax	tmp,-1.0
 	mulx	wa
 	rdax	tmp,1.0				; B + wa * (A - B)
 
