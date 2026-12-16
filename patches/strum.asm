@@ -10,15 +10,16 @@
 ; the next tick and repeats on every tick for the 200 ms it takes to move
 ; into its slot, so fast playing stutters each new note. Then the chain
 ; walks back through the older notes. Every tick turns the chain down by
-; the factor that Amount sets. Rate sets the share of ticks that play, and
+; the factor that X sets. Amount sets the share of ticks that play, and
 ; the others stay silent, so the rhythm breaks up. The program outputs only
 ; the chain. Mix at noon sets it around the guitar.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   ticks that play, 1 in 2 to all of them
-;   Control 2 (POT1)  Time   tick, 60 ms to 200 ms, exponential
-;   Control 3 (POT2)  Amount how long the chain lasts: each tick at 60 % of
+;   Control 1 (POT0)  Rate   tick, 200 ms at 7:00 to 60 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      how long the chain lasts: each tick at 60 % of
 ;                            the last up to 100 %, which never fades
+;   Control 3 (POT2)  Amount ticks that play, 1 in 2 to all of them
 ;
 ; A new note is a pick: the input's treble, above about 6 kHz, rising 4 dB in
 ; its 7.5 ms level above its 100 ms level, as in Note Stutter. A note is
@@ -26,7 +27,7 @@
 ; notes can come every 200 ms. The input reaches the slots through a 15 ms
 ; delay, which makes up for the detector's lag. A catch fades out the tick
 ; that plays, over about 2 ms, because its slot starts to change under it.
-; Time sets each tick's length when the tick starts.
+; Rate sets each tick's length when the tick starts.
 ;
 ; Each slot is a 200 ms loop: a delay line whose write takes its own sample
 ; from 200 ms back. While a note records, each slot writes the sample from
@@ -39,14 +40,14 @@
 ; the older slots hold part old and part new audio, so q stays at the newest
 ; slot until the move ends. The rests
 ; use a running sum that steps by 0.618 each tick and wraps at 1, compared
-; with Rate, which spreads the rests evenly without a pattern.
+; with Amount, which spreads the rests evenly without a pattern.
 
 	equ	A_F		0.203125	; slot length, 6656 samples
-	equ	P_LO		-0.2537		; tick = 2 ^ (16 * (P_LO + P_SPAN * Time)) seconds:
-	equ	P_SPAN		0.1086		; 60 ms to 200 ms, 110 ms at noon
-	equ	D_LO		0.6		; gain per tick: D_LO + D_SPAN * Amount
+	equ	P_LO		-0.1455		; tick = 2 ^ (16 * (P_LO + P_SPAN * Rate)) seconds:
+	equ	P_SPAN		-0.10822	; 200 ms at 7:00 to 60 ms at full, 110 ms at noon
+	equ	D_LO		0.6		; gain per tick: D_LO + D_SPAN * X
 	equ	D_SPAN		0.4
-	equ	REST_MAX	0.5		; odds of a rest: REST_MAX * (1 - Rate)
+	equ	REST_MAX	0.5		; odds of a rest: REST_MAX * (1 - Amount)
 	equ	J_LO		0.0415		; 4 dB, in 16ths of an octave
 	equ	K_HP		0.7		; the treble: the input minus a one-pole lowpass
 	equ	K_LEV		0.004		; 7.5 ms level
@@ -147,19 +148,19 @@ rise:	ldax	ADCL
 	wrax	capf,0
 	wrax	gain,0				; fades the tick that plays
 
-	; At each tick: the gain falls by Amount, q moves on, and a rest may fall.
+	; At each tick: the gain falls by X, q moves on, and a rest may fall.
 	; While the slots move, only the newest slot holds a whole note, so every
 	; tick plays it at full gain.
 tick:	ldax	c
 	rdax	one,-1.0
 	wrax	c,1.0
 	skp	GEZ,play
-	ldax	POT1
+	ldax	POT0
 	sof	P_SPAN,P_LO
 	exp	1.0,0
 	wrax	pp,1.0
 	wrax	c,0
-	ldax	POT2
+	ldax	POT1
 	sof	D_SPAN,D_LO
 	mulx	gain
 	wrax	gain,0
@@ -178,7 +179,7 @@ rest:	ldax	r
 	sof	1.0,-0.3818359375		; + 0.618, mod 1
 	and	0x7fffff
 	wrax	r,1.0
-	rdax	POT0,REST_MAX
+	rdax	POT2,REST_MAX
 	sof	1.0,-REST_MAX
 	and	0x800000
 	sof	1.0,0.999			; 0.999, or about 0 for a rest

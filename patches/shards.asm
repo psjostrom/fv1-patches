@@ -9,24 +9,25 @@
 ; guitar. Mix fully wet is the cut-up alone, silent in the gaps.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   density: the odds that a fragment plays, from
-;                            half to every fragment, 3 in 4 at noon
-;   Control 2 (POT1)  Time   fragment length, 40 ms to 250 ms, exponential
-;   Control 3 (POT2)  Amount the odds that a fragment plays backwards, from
+;   Control 1 (POT0)  Rate   fragment length, 250 ms at 7:00 to 40 ms at
+;                            full, exponential
+;   Control 2 (POT1)  X      the odds that a fragment plays backwards, from
 ;                            3 in 8 to 3 in 4
+;   Control 3 (POT2)  Amount density: the odds that a fragment plays, from
+;                            half to every fragment, 3 in 4 at noon
 ;
 ; A backwards fragment moves its read point two samples further back each
 ; sample, so it plays the stretch before its start in reverse at normal speed.
 ; The start point, the direction and the gap each come from different bits of
 ; one random number, so the three choices do not follow each other. Bit 1
 ; plays half the fragments, and bits 8 to 2 play the rest with the odds that
-; Rate sets.
+; Amount sets.
 
-	equ	INC_LO		-0.7098		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Time)):
-	equ	INC_SPAN	-0.1652		; 40 ms to 250 ms fragments, 100 ms at noon
+	equ	INC_LO		-0.875		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Rate)):
+	equ	INC_SPAN	0.16486		; 250 ms fragments at 7:00 to 40 ms at full, 100 ms at noon
 	equ	NEAR		0.05		; fragments start 50 ms back,
 	equ	SPREAD		0.4		; up to 450 ms back
-	equ	REV_HALF	0.375		; backwards: REV_HALF + REV_HALF * Amount
+	equ	REV_HALF	0.375		; backwards: REV_HALF + REV_HALF * X
 	equ	WET_GAIN	1.2		; +1 dB, plus 0.6 dB for the fades between fragments
 
 	mem	buf		31500		; a backwards fragment reads up to 450 ms + 2 * 250 ms back
@@ -63,7 +64,7 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT1
+	ldax	POT0
 	sof	INC_SPAN,INC_LO
 	exp	1.0,0
 	wrax	inc,0
@@ -84,7 +85,7 @@ rdone:	wrax	rnd,0
 	; Backwards moves the read point 2^-14, two samples, per sample.
 	ldax	rnd
 	and	0x00fe00
-	rdax	POT2,-REV_HALF/128
+	rdax	POT1,-REV_HALF/128
 	sof	1.0,-REV_HALF/128
 	and	0x800000
 	sof	-0.0078125,0
@@ -99,7 +100,7 @@ rdone:	wrax	rnd,0
 	skp	0,seton
 odds:	ldax	rnd
 	and	0x0001fc
-	rdax	POT0,-1/16384
+	rdax	POT2,-1/16384
 	and	0x800000
 	sof	-1.0,0
 seton:	wrax	on,0

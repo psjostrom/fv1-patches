@@ -4,18 +4,18 @@
 ; sharply, so each swell is a straight ramp. Everything else is Tremolo Sine,
 ; including the knob ranges.
 ;
-; An LFO swings the volume. Time morphs the wave into a square, like the
+; An LFO swings the volume. X morphs the wave into a square, like the
 ; TR-2's Wave knob, so the tremolo goes from a soft throb to a hard chop.
 ; The program outputs only the tremolo. Mix fully wet is the full effect, and
 ; less Mix blends steady dry signal back in.
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   LFO speed
-;   Control 2 (POT1)  Time   wave, a triangle (low) to a square (high)
+;   Control 2 (POT1)  X      wave, a triangle (low) to a square (high)
 ;   Control 3 (POT2)  Amount how far the volume dips
 ;
-; Time scales the triangle LFO by 1 with Time at zero and by 16 at full Time,
-; then lets the accumulator clip it at +-1. Turning Time up flattens the
+; X scales the triangle LFO by 1 with X at zero and by 16 at full X,
+; then lets the accumulator clip it at +-1. Turning X up flattens the
 ; peaks and steepens the edges until each pulse is a square.
 
 	equ	DEPTH_LO	0.15		; dip = DEPTH_LO + DEPTH_SPAN * Amount, 15 % to 100 %.
@@ -48,7 +48,7 @@ main:	ldax	POT2
 	sof	1.0,DEPTH_LO
 	wrax	depth,0
 
-	; shape = 2 ^ (4 * Time ^ 2 - 4), in the EXP scale where x means 2 ^ (16 x).
+	; shape = 2 ^ (4 * X ^ 2 - 4), in the EXP scale where x means 2 ^ (16 x).
 	; The square taper spreads the morph evenly over the knob.
 	ldax	POT1
 	rdfx	lagp,K_POT

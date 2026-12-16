@@ -5,17 +5,17 @@
 ; next step of a four-step pattern: the root, a fifth up, an octave up, a
 ; fifth up. A grain that plays faster sounds higher, so the steps come back as
 ; an arpeggio of whatever you are playing. Each step plays with the odds that
-; Rate sets, and a step that does not play is a rest. The pattern goes on
+; Amount sets, and a step that does not play is a rest. The pattern goes on
 ; through the rests. Feedback sends the arpeggio back into the buffer, where
 ; the next grains raise it again into wider cascades. The program outputs
 ; only the grains. Mix at noon sets the arpeggio around the guitar, and Mix
 ; fully wet is the arpeggio alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   the odds that a step plays, 25 % up to every step
-;   Control 2 (POT1)  Time   step length: a step every 60 ms up to every
-;                            400 ms, about 155 ms at noon
-;   Control 3 (POT2)  Amount how much it repeats: feedback up to 60 %
+;   Control 1 (POT0)  Rate   step length: a step every 400 ms down to every
+;                            60 ms, about 155 ms at noon
+;   Control 2 (POT1)  X      how much it repeats: feedback up to 60 %
+;   Control 3 (POT2)  Amount the odds that a step plays, 25 % up to every step
 ;
 ; Grain A alternates the root and the octave, and grain B always plays the
 ; fifth, which makes the pattern root, fifth, octave, fifth. A grain at speed s
@@ -25,14 +25,14 @@
 ; position lands halfway between samples on odd steps, where the program
 ; averages the two samples either side. Each grain decides at its start
 ; whether it plays: it plays when the shift register rnd is below P_LO +
-; P_SPAN * Rate. A silent grain multiplies its window by 0, so it starts and
+; P_SPAN * Amount. A silent grain multiplies its window by 0, so it starts and
 ; ends at window zeros.
 
-	equ	LEN_HI		-0.0201		; grain = 2 ^ (16 * (LEN_HI + LEN_SPAN * (Time - 1))) seconds:
-	equ	LEN_SPAN	0.1711		; 120 ms up to 800 ms, a step every half grain
+	equ	LEN_HI		-0.0201		; grain = 2 ^ (16 * (LEN_HI - LEN_SPAN * Rate)) seconds:
+	equ	LEN_SPAN	0.1711		; 800 ms at 7:00 down to 120 ms at full, a step every half grain
 	equ	LAG		0.075		; how far back the grains reach, 75 ms, as d / 32768 at Fs = 32768
-	equ	P_LO		0.25		; odds that a grain plays: P_LO + P_SPAN * Rate,
-	equ	P_SPAN		0.76		; every grain from Rate 0.99
+	equ	P_LO		0.25		; odds that a grain plays: P_LO + P_SPAN * Amount,
+	equ	P_SPAN		0.76		; every grain from Amount 0.99
 	equ	FB_MAX		0.6
 	equ	K_LP		0.6		; one-pole lowpass at 5 kHz in the feedback
 	equ	K_POT		0.0005		; 60 ms knob smoothing
@@ -77,10 +77,10 @@
 	or	0x200000
 	wrax	phb,1.0				; grain B starts half a grain later
 	wrax	rnd,0
-	ldax	POT2
+	ldax	POT1
 	wrax	depthp,0
 
-main:	ldax	POT2
+main:	ldax	POT1
 	rdfx	depthp,K_POT
 	wrax	depthp,FB_MAX
 	wrax	fb,0
@@ -105,9 +105,8 @@ fbok:	mulx	fb
 	wra	buf,0
 
 	; The grain length, and the phase step 0.5 / length = 2 ^ (16 * (-1 - xlen)).
-	ldax	POT1
-	sof	1.0,-1.0
-	sof	LEN_SPAN,LEN_HI
+	ldax	POT0
+	sof	-LEN_SPAN,LEN_HI
 	wrax	xlen,1.0
 	exp	1.0,0
 	and	0x7fff00
@@ -146,7 +145,7 @@ rdone:	wrax	rnd,0
 	xor	0x800000
 	wrax	ka,0
 	ldax	rnd
-	rdax	POT0,-P_SPAN
+	rdax	POT2,-P_SPAN
 	sof	1.0,-P_LO
 	and	0x800000
 	wrax	ga,0
@@ -179,7 +178,7 @@ runa:	ldax	qa
 	wrax	phb,0
 	wrax	qb,0
 	ldax	rnd
-	rdax	POT0,-P_SPAN
+	rdax	POT2,-P_SPAN
 	sof	1.0,-P_LO
 	and	0x800000
 	wrax	gb,0

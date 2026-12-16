@@ -16,12 +16,12 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   0.1 Hz to 7.8 Hz, about 1.8 Hz at noon
-;   Control 2 (POT1)  Time   centre delay, 1 ms to 11.8 ms, 6.4 ms at noon
-;   Control 3 (POT2)  Amount delay swing, 0 to 73 % of Time, squared taper
+;   Control 2 (POT1)  X      centre delay, 1 ms to 11.8 ms, 6.4 ms at noon
+;   Control 3 (POT2)  Amount delay swing, 0 to 73 % of the centre delay, squared taper
 ;
 ; A BBD sets its delay with a clock. An LFO swings the clock by a percentage,
 ; so the delay swings by the same percentage of its length. Amount scales with
-; Time here for the same reason, so turning Time up detunes more at the same
+; X here for the same reason, so turning X up detunes more at the same
 ; Amount.
 ;
 ; Fs is 32768 Hz. Delay positions are fractions of the 32768-sample delay
@@ -30,7 +30,7 @@
 
 	equ	LAG_MIN		1/1024		; 32 samples, 0.98 ms
 	equ	LAG_SPAN	0.010846	; noon is 6.4 ms, the centre delay of an EHX Small Clone
-	equ	DEPTH_MAX	0.729		; swing at full Amount, as a fraction of Time
+	equ	DEPTH_MAX	0.729		; swing at full Amount, as a fraction of the centre delay
 	equ	RATE_LO		0.2154		; (0.1 Hz / 10 Hz) ^ (1/3)
 	equ	RATE_SPAN	0.7061		; full Rate gives 10 Hz * (RATE_LO + RATE_SPAN) ^ 3 = 7.8 Hz
 	equ	K_LP		0.784		; one-pole lowpass at 8 kHz, like a BBD's filters
@@ -42,7 +42,7 @@
 	equ	phase		REG0		; LFO phase, 0 to 0.5 per cycle
 	equ	ratep		REG1
 	equ	depthp		REG2		; smoothed Amount knob
-	equ	lagp		REG3		; smoothed Time knob
+	equ	lagp		REG3		; smoothed X knob
 	equ	depth		REG4
 	equ	lag		REG5		; centre delay
 	equ	lfo		REG6

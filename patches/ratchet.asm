@@ -3,7 +3,7 @@
 ;
 ; Tremolo Sine pulses once per cycle. At the start of each cycle, Ratchet may
 ; roll instead: the cycle plays two, three or four quick pulses in place of
-; one, or skips its pulse and stays down. Time sets the odds. A roll always
+; one, or skips its pulse and stays down. X sets the odds. A roll always
 ; fills exactly one cycle, so the beat never drifts. Every cycle and every
 ; pulse starts and ends with the volume down, so a roll never clicks. Rate
 ; and Amount are Tremolo's. The program outputs only the tremolo. Mix fully
@@ -11,7 +11,7 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   pulse speed
-;   Control 2 (POT1)  Time   odds a cycle rolls, Time squared: never, 1 in 4
+;   Control 2 (POT1)  X      odds a cycle rolls, X squared: never, 1 in 4
 ;                            at noon, every cycle at full
 ;   Control 3 (POT2)  Amount how far the volume dips
 ;
@@ -85,7 +85,7 @@ rdone:	wrax	rnd,0
 	skp	NEG,wave
 	wrax	phase,0
 
-	; A new cycle rolls when rnd < Time squared. Bits 14 and 13, far below
+	; A new cycle rolls when rnd < X squared. Bits 14 and 13, far below
 	; the bits that decide the odds, pick 2, 3 or 4 pulses or a rest.
 	ldax	lagp
 	mulx	lagp

@@ -2,22 +2,23 @@
 ; faster like a drum-machine roll.
 ;
 ; A clock cuts your playing into slices. At the end of a slice, with the
-; odds that Rate sets, a roll starts. The roll first replays the whole slice
+; odds that Amount sets, a roll starts. The roll first replays the whole slice
 ; you just played, then the first half of it twice, then the first quarter
 ; four times, then the first eighth eight times, so the catch stutters
 ; faster and faster into a buzz. Each stage lasts one slice. How many stages
-; a roll runs is random, from one up to the number that Amount sets, so
+; a roll runs is random, from one up to the number that X sets, so
 ; rolls come in different lengths. Each repeat crossfades into the next
 ; over 2 ms, so the cuts are hard but the sound never drops out, and the
 ; fastest stages buzz instead of clicking. Between rolls the program is
 ; silent. It outputs only the rolls. Mix at noon sets them over the guitar.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   the odds that a slice end starts a roll, none
-;                            to 9 in 10
-;   Control 2 (POT1)  Time   slice length, 80 ms to 450 ms, exponential
-;   Control 3 (POT2)  Amount roll depth: one stage only, up to one to four
+;   Control 1 (POT0)  Rate   slice length, 450 ms at 7:00 to 80 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      roll depth: one stage only, up to one to four
 ;                            stages
+;   Control 3 (POT2)  Amount the odds that a slice end starts a roll, none
+;                            to 9 in 10
 ;
 ; While a roll plays, the buffer stops taking the input and rewrites its own
 ; samples from one buffer length back, so the slice stays in place. The
@@ -36,8 +37,8 @@
 ; The number of stages comes from a running sum that steps by 0.618 each
 ; roll and wraps at 1, which spreads the depths evenly without a pattern.
 
-	equ	L_LO		-0.2278		; slice = 2 ^ (16 * (L_LO + L_SPAN * Time)) seconds:
-	equ	L_SPAN		0.1558		; 80 ms to 450 ms, 190 ms at noon
+	equ	L_LO		-0.0713		; slice = 2 ^ (16 * (L_LO + L_SPAN * Rate)) seconds:
+	equ	L_SPAN		-0.15668	; 450 ms at 7:00 to 80 ms at full, 190 ms at noon
 	equ	P_MAX		0.9
 	equ	NF		0.9765625	; the buffer, 32000 samples
 	equ	F		0.5625		; fades: min(1, 512 t), 2 ms
@@ -94,7 +95,7 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT1
+	ldax	POT0
 	sof	L_SPAN,L_LO
 	exp	1.0,0
 	and	0x7ff800
@@ -120,7 +121,7 @@ ew:	wrax	e,0
 	skp	0,rep
 odds:	ldax	rnd
 	and	0x7f0000
-	rdax	POT0,-P_MAX
+	rdax	POT2,-P_MAX
 	skp	GEZ,rep
 	sof	0,0.999
 	wrax	rf,0
@@ -129,7 +130,7 @@ odds:	ldax	rnd
 	sof	1.0,-0.3818359375		; + 0.618, mod 1
 	and	0x7fffff
 	wrax	r,1.0
-	mulx	POT2
+	mulx	POT1
 	sof	0.5,0
 	wrax	stg,0
 	ldax	L

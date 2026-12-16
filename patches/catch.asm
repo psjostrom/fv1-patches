@@ -11,14 +11,15 @@
 ; silent until something is caught.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   how sharply a note must start to be caught: its
+;   Control 1 (POT0)  Rate   echo time, 637 ms at 7:00 to 100 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      repeats and wash: feedback up to 85 %
+;   Control 3 (POT2)  Amount how sharply a note must start to be caught: its
 ;                            level must jump 7 dB at 7:00, 4 dB at noon and
 ;                            1 dB at full
-;   Control 2 (POT1)  Time   echo time, 100 ms to 640 ms, exponential
-;   Control 3 (POT2)  Amount repeats and wash: feedback up to 85 %
 ;
 ; A new note is a jump in the input's level. The 15 ms level must rise above
-; the 100 ms level by the jump that Rate sets. The program compares their
+; the 100 ms level by the jump that Amount sets. The program compares their
 ; logarithms, so the jump is a ratio. FLOOR is added to the 100 ms level, so
 ; hum and noise never count. A jump sets a flag only if the level has dropped
 ; 1 dB below the jump since the last one, so a long attack counts as one
@@ -31,9 +32,9 @@
 ; grains share one phase: grain A starts when it wraps and grain B when it
 ; passes a quarter, so their triangle windows always sum to one.
 
-	equ	D_LO		-0.2076		; D = 2 ^ (16 * (D_LO + D_SPAN * Time)) seconds:
-	equ	D_SPAN		0.1674		; 100 ms to 640 ms, 253 ms at noon
-	equ	J_LO		0.0727		; jump = 16 * (J_LO - J_SPAN * Rate) octaves of level:
+	equ	D_LO		-0.0406		; D = 2 ^ (16 * (D_LO + D_SPAN * Rate)) seconds:
+	equ	D_SPAN		-0.16659	; 637 ms at 7:00 to 100 ms at full, 253 ms at noon
+	equ	J_LO		0.0727		; jump = 16 * (J_LO - J_SPAN * Amount) octaves of level:
 	equ	J_SPAN		0.0623		; 7 dB to 1 dB, 4 dB at noon
 	equ	FLOOR		0.0009765625	; -60 dB, the smallest SOF offset
 	equ	HYST		0.0107		; 1 dB, as 16ths of an octave
@@ -78,7 +79,7 @@
 	wrax	rnd,0
 
 	; Turn the feedback down as the echo gets loud, so it settles below
-	; clipping: Amount * FB_MAX * (1 - 2 * output level), never below zero.
+	; clipping: X * FB_MAX * (1 - 2 * output level), never below zero.
 	; The level is measured after the output gain, because a forward and a
 	; backward grain over the same slice add up to more than the average shows.
 main:	ldax	fb
@@ -89,7 +90,7 @@ main:	ldax	fb
 	sof	1.0,FB_MAX
 	skp	GEZ,fbok
 	clr
-fbok:	mulx	POT2
+fbok:	mulx	POT1
 	wrax	fbe,0
 
 	; A new note sets the flag: log(level) - log(slow level + FLOOR) above
@@ -106,7 +107,7 @@ fbok:	mulx	POT2
 	ldax	lev
 	log	1.0,-J_LO
 	rdax	tmp,1.0
-	rdax	POT0,J_SPAN
+	rdax	POT2,J_SPAN
 	skp	NEG,low
 	ldax	armed
 	maxx	hit,1.0
@@ -148,7 +149,7 @@ rdone:	wrax	rnd,0
 
 	; The echo time, and the phase step for a grain of D / 2:
 	; 0.5 / (D / 2) = 2 ^ (16 * (-1 - x + 1/16)).
-	ldax	POT1
+	ldax	POT0
 	sof	D_SPAN,D_LO
 	wrax	tmp,1.0
 	exp	1.0,0

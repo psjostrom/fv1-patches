@@ -3,7 +3,7 @@
 ;
 ; It works like Shards. One voice plays fragments back to back. Each fragment
 ; starts at a random point 50 ms to 450 ms back. A fragment may stay silent,
-; which leaves a gap. A fragment may also be bent, with the odds that Amount
+; which leaves a gap. A fragment may also be bent, with the odds that X
 ; sets. Half of the bent fragments play backwards, a quarter play an octave
 ; up and a quarter an octave down, like the clock jumps in Parting. Each
 ; fragment fades in and out over a sixteenth of its length, so the cuts are
@@ -13,11 +13,12 @@
 ; silent in the gaps.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   density: the odds that a fragment plays, from
-;                            1 in 4 to every fragment, 5 in 8 at noon
-;   Control 2 (POT1)  Time   fragment length, 40 ms to 250 ms, exponential
-;   Control 3 (POT2)  Amount bend: the odds that a fragment is bent, up to
+;   Control 1 (POT0)  Rate   fragment length, 250 ms at 7:00 to 40 ms at
+;                            full, exponential
+;   Control 2 (POT1)  X      bend: the odds that a fragment is bent, up to
 ;                            3 in 4
+;   Control 3 (POT2)  Amount density: the odds that a fragment plays, from
+;                            1 in 4 to every fragment, 5 in 8 at noon
 ;
 ; A backwards fragment moves its read point two samples further back each
 ; sample, so it plays the stretch before its start in reverse at normal speed.
@@ -29,8 +30,8 @@
 ; from different bits of one random number, so the choices do not follow each
 ; other.
 
-	equ	INC_LO		-0.7098		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Time)):
-	equ	INC_SPAN	-0.1652		; 40 ms to 250 ms fragments, 100 ms at noon
+	equ	INC_LO		-0.875		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Rate)):
+	equ	INC_SPAN	0.16486		; 250 ms fragments at 7:00 to 40 ms at full, 100 ms at noon
 	equ	NEAR		0.05		; fragments start 50 ms back,
 	equ	SPREAD		0.4		; up to 450 ms back
 	equ	BEND_MAX	0.75
@@ -70,7 +71,7 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT1
+	ldax	POT0
 	sof	INC_SPAN,INC_LO
 	exp	1.0,0
 	wrax	inc,0
@@ -88,8 +89,8 @@ rdone:	wrax	rnd,0
 	and	0x7fff00
 	wrax	off,0
 	; Bits 8 to 2 are uniform below 2^-14. The fragment plays with odds
-	; 1/4 + 3/4 * Rate.
-	ldax	POT0
+	; 1/4 + 3/4 * Amount.
+	ldax	POT2
 	sof	0.75,0.25
 	wrax	tmp,0
 	ldax	rnd
@@ -102,7 +103,7 @@ rdone:	wrax	rnd,0
 	; match. Bit 1 picks backwards or an octave, and bit 0 picks up or down.
 	ldax	rnd
 	and	0x00fe00
-	rdax	POT2,-BEND_MAX/128
+	rdax	POT1,-BEND_MAX/128
 	skp	GEZ,flat
 	ldax	rnd
 	and	0x000002
@@ -111,8 +112,8 @@ rdone:	wrax	rnd,0
 	and	0x000001
 	skp	ZRO,down
 	; Up: one fragment length further back, 2 ^ (16 * (-1 - INC_LO -
-	; INC_SPAN * Time)), then one sample nearer each sample.
-	ldax	POT1
+	; INC_SPAN * Rate)), then one sample nearer each sample.
+	ldax	POT0
 	sof	-INC_SPAN,-1.0-INC_LO
 	exp	1.0,0
 	rdax	off,1.0

@@ -1,15 +1,16 @@
 ; Tunnel: short loops that cycle into a drone, modelled on the Hologram
 ; Microcosm's Tunnel.
 ;
-; A loop of the last Time milliseconds plays over and over. Each pass feeds
+; A short loop of what you just played repeats over and over. Each pass feeds
 ; back through two diffusers and a lowpass, so the notes blur and darken into
 ; a drone, and new playing slowly replaces the old. A slow wander on the loop
 ; length keeps the drone moving. The program outputs only the loop. Mix at
 ; noon puts the drone under the guitar, and Mix fully wet is the drone alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   how fast the drone wanders, 0.05 Hz to 2 Hz
-;   Control 2 (POT1)  Time   loop length, 60 ms to 500 ms, exponential
+;   Control 1 (POT0)  Rate   loop length, 500 ms at 7:00 to 60 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      how fast the drone wanders, 0.05 Hz to 2 Hz
 ;   Control 3 (POT2)  Amount how long the loop holds: feedback from 50 % to
 ;                            99 %, which keeps a note for about a second at
 ;                            noon and many seconds at full
@@ -26,14 +27,14 @@
 ; two samples around its position and blends them by the sub-sample part.
 ; Fifteen exact doublings scale the sub-sample part up to a fraction.
 
-	equ	LOOP_LO		-0.2537		; loop = 2 ^ (16 * (LOOP_LO + LOOP_SPAN * Time)) s:
-	equ	LOOP_SPAN	0.1911		; 60 ms to 500 ms, 173 ms at noon
+	equ	LOOP_LO		-0.0626		; loop = 2 ^ (16 * (LOOP_LO + LOOP_SPAN * Rate)) s:
+	equ	LOOP_SPAN	-0.1917		; 500 ms at 7:00 to 60 ms at full, 173 ms at noon
 	equ	FB_LO		0.5
 	equ	FB_SPAN		0.49
 	equ	WANDER		0.01		; the wander swings the loop length +- 1 %
 	equ	K_AP		0.6		; diffuser allpass coefficient
 	equ	K_LP		0.6		; one-pole lowpass at 5 kHz in the loop
-	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
+	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * X) ^ 3
 	equ	RATE_SPAN	0.414		; 0.05 Hz to 2 Hz
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 	equ	WET_GAIN	1.0		; the repeats add about 1 dB, which brings it to Julia's level
@@ -64,7 +65,7 @@
 	wrax	out,0
 	ldax	POT2
 	wrax	depthp,0
-	ldax	POT1
+	ldax	POT0
 	wrax	lagp,0
 	or	0x000100
 	wrax	one,0
@@ -104,14 +105,14 @@ fbok:	mulx	fb
 	rdax	ADCL,1.0
 	wra	buf,0
 
-	ldax	POT1
+	ldax	POT0
 	rdfx	lagp,K_POT
 	wrax	lagp,LOOP_SPAN
 	sof	1.0,LOOP_LO
 	exp	1.0,0
 	wrax	loop,0
 
-	ldax	POT0
+	ldax	POT1
 	sof	RATE_SPAN,RATE_LO
 	wrax	ratep,1.0
 	mulx	ratep

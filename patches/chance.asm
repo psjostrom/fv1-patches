@@ -3,7 +3,7 @@
 ;
 ; The input passes a gate before it enters the echo. A slice clock ticks every
 ; half echo time. At each tick the gate opens for one slice with the odds that
-; Rate sets, so only random pieces of your playing are caught. Two grains read
+; Amount sets, so only random pieces of your playing are caught. Two grains read
 ; the echo, and each grain plays its slice forwards or backwards, 50/50. The
 ; echo feeds back through two diffusers and a lowpass, so each repeat smears
 ; further into a wash. The program outputs only the echo. Mix at noon layers
@@ -11,10 +11,11 @@
 ; until something is caught.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   the odds that a slice is caught: Rate squared,
+;   Control 1 (POT0)  Rate   echo time, 640 ms at 7:00 to 100 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      repeats and wash: feedback up to 85 %
+;   Control 3 (POT2)  Amount the odds that a slice is caught: Amount squared,
 ;                            1 in 4 at noon, every slice at full
-;   Control 2 (POT1)  Time   echo time, 100 ms to 640 ms, exponential
-;   Control 3 (POT2)  Amount repeats and wash: feedback up to 85 %
 ;
 ; A grain is half the echo time D long. A forward grain reads D back. A
 ; backward grain starts D / 2 back and moves two samples further back each
@@ -22,8 +23,8 @@
 ; grains share one phase: grain A starts when it wraps and grain B when it
 ; passes a quarter, so their triangle windows always sum to one.
 
-	equ	D_LO		-0.2076		; D = 2 ^ (16 * (D_LO + D_SPAN * Time)) seconds:
-	equ	D_SPAN		0.1674		; 100 ms to 640 ms, 253 ms at noon
+	equ	D_LO		-0.2076		; D = 2 ^ (16 * (D_LO + D_SPAN * (1 - Rate))) seconds:
+	equ	D_SPAN		0.1674		; 640 ms at 7:00 to 100 ms at full, 253 ms at noon
 	equ	FB_MAX		0.85
 	equ	K_AP		0.6		; diffuser allpass coefficient
 	equ	K_LP		0.6		; one-pole lowpass at 5 kHz on the repeats
@@ -68,7 +69,7 @@
 	or	0x5a3c96
 	wrax	rnd,0
 
-main:	ldax	POT2
+main:	ldax	POT1
 	rdfx	depthp,K_POT
 	wrax	depthp,FB_MAX
 	wrax	fbk,0
@@ -117,13 +118,14 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT0
-	mulx	POT0
+	ldax	POT2
+	mulx	POT2
 	wrax	chance,0
 
 	; The echo time, and the phase step for a grain of D / 2:
 	; 0.5 / (D / 2) = 2 ^ (16 * (-1 - x + 1/16)).
-	ldax	POT1
+	ldax	POT0
+	xor	0x7fffff			; 1 - Rate, so the echo gets shorter clockwise
 	rdfx	lagp,K_POT
 	wrax	lagp,D_SPAN
 	sof	1.0,D_LO

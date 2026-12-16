@@ -10,8 +10,8 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   how often the drift picks a new target, on average
-;   Control 2 (POT1)  Time   centre delay, 2 ms to 24 ms
-;   Control 3 (POT2)  Amount delay swing, up to 70 % of Time
+;   Control 2 (POT1)  X      centre delay, 2 ms to 24 ms
+;   Control 3 (POT2)  Amount delay swing, up to 70 % of the centre delay
 ;
 ; The random targets come from a 24-bit Galois shift register. The FV-1 has
 ; no shift instruction, so a doubling and two masks do the shift. Each tick
@@ -22,8 +22,8 @@
 ; part of a position sits in its low 12 bits. ADDR_PTR takes d / 32768.
 
 	equ	LAG_MIN		0.03125		; 64 samples, 2 ms
-	equ	LAG_SPAN	0.3525		; full Time is 786 samples, 24 ms
-	equ	DEPTH_MAX	0.7		; swing at full Amount, as a fraction of Time
+	equ	LAG_SPAN	0.3525		; full X is 786 samples, 24 ms
+	equ	DEPTH_MAX	0.7		; swing at full Amount, as a fraction of the centre delay
 	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.623		; 0.05 Hz to 5 Hz
 	equ	K_LP		0.784		; one-pole lowpass at 8 kHz

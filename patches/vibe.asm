@@ -10,7 +10,7 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   lamp speed
-;   Control 2 (POT1)  Time   how slowly the photocells recover after a flash
+;   Control 2 (POT1)  X      how slowly the photocells recover after a flash
 ;   Control 3 (POT2)  Amount intensity: how far the lamp swings the stages
 ;
 ; Each stage is H(z) = (a + 1/z) / (1 + a/z) with a = p - 1, and its 90-degree
@@ -25,7 +25,7 @@
 	equ	STAGE3		0.3125		; 470 pF: log2(15 / 0.47) / 16
 	equ	STAGE4		0.1044		; 4.7 nF: log2(15 / 4.7) / 16
 	equ	K_ATT		0.01		; photocell attack, about 3 ms
-	equ	REL_LO		-0.5022		; release k = 2 ^ (16 * (REL_LO + REL_SPAN * Time))
+	equ	REL_LO		-0.5022		; release k = 2 ^ (16 * (REL_LO + REL_SPAN * X))
 	equ	REL_SPAN	-0.2469		; 8 ms to 124 ms
 	equ	RATE_LO		0.3503		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.5969		; 0.43 Hz to 8.5 Hz

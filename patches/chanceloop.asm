@@ -7,7 +7,7 @@
 ; held, so the loop slowly turns into a mosaic of the last things you played.
 ; When you stop, random slices fill with silence and the loop empties. At
 ; Amount zero nothing records and the loop holds still. At each slice the
-; playback may also glitch, with the odds that Rate sets: the slice plays
+; playback may also glitch, with the odds that X sets: the slice plays
 ; backwards, or at half speed an octave down, or at double speed an octave
 ; up. A glitch only changes what you hear, never the loop, and the slice
 ; after a glitch always plays plain. Each change
@@ -15,11 +15,12 @@
 ; loop. Mix at noon sets it around the guitar.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   glitch: the odds that a slice glitches, Rate
+;   Control 1 (POT0)  Rate   slice length, 108 ms at 7:00 to 40 ms at full,
+;                            exponential. The loop is eight slices, 0.86 s
+;                            at 7:00 to 0.32 s at full.
+;   Control 2 (POT1)  X      glitch: the odds that a slice glitches, X
 ;                            squared times 1/2: 1 in 8 at noon, 1 in 2 at
 ;                            full
-;   Control 2 (POT1)  Time   slice length, 40 ms to 108 ms, exponential. The
-;                            loop is eight slices, 0.32 s to 0.86 s.
 ;   Control 3 (POT2)  Amount chance: the odds that a slice records, Amount
 ;                            squared: none at zero, 1 in 4 at noon, every
 ;                            slice at full
@@ -33,8 +34,8 @@
 ; second read point moving, so the crossfade back from a glitch plays the
 ; glitch's own tail.
 
-	equ	S_LO		-0.2902		; slice = 2 ^ (16 * (S_LO + S_SPAN * Time)) seconds:
-	equ	S_SPAN		0.0895		; 40 ms to 108 ms, 66 ms at noon
+	equ	S_LO		-0.2902		; slice = 2 ^ (16 * (S_LO + S_SPAN * (1 - Rate))) seconds:
+	equ	S_SPAN		0.0895		; 108 ms at 7:00 to 40 ms at full, 66 ms at noon
 	equ	K_XF		0.01		; 3 ms crossfades
 	equ	K_POT		0.0005		; 60 ms knob smoothing
 
@@ -53,7 +54,7 @@
 	equ	off		REG10		; the glitch read point, d / 32768
 	equ	stp		REG11		; how far it moves back per sample
 	equ	tmp		REG12
-	equ	potf		REG13		; Time, smoothed
+	equ	potf		REG13		; 1 - Rate, smoothed
 
 	skp	RUN,main
 	or	0x000100
@@ -84,7 +85,8 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT1
+	ldax	POT0
+	xor	0x7fffff			; 1 - Rate, so the slices get shorter clockwise
 	rdfx	potf,K_POT
 	wrax	potf,1.0
 	sof	S_SPAN,S_LO
@@ -118,8 +120,8 @@ rdone:	wrax	rnd,0
 	ldax	gl
 	skp	ZRO,try
 	skp	0,plain				; a glitch is followed by a plain slice
-try:	ldax	POT0
-	mulx	POT0
+try:	ldax	POT1
+	mulx	POT1
 	wrax	tmp,0
 	ldax	rnd
 	and	0x00fe00

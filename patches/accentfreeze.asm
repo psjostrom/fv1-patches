@@ -17,7 +17,7 @@
 ;   Control 1 (POT0)  Rate   how often a pick counts as an accent: a pick
 ;                            12 dB over your recent picks at none, 7.5 dB at
 ;                            noon, 3 dB at full
-;   Control 2 (POT1)  Time   how long the input stays open after an accent,
+;   Control 2 (POT1)  X      how long the input stays open after an accent,
 ;                            0.5 s to 2 s, 1 s at noon. A short one
 ;                            freezes the accented note, and a long one also
 ;                            takes in the notes after it.
@@ -39,7 +39,7 @@
 
 	equ	J_LO		0.1246		; accent threshold, 16ths of an octave: 12 dB
 	equ	J_SPAN		-0.0935		; to 3 dB at full Rate
-	equ	KW_LO		-0.875		; window step = 2 ^ (16 * (KW_LO + KW_SPAN * Time)):
+	equ	KW_LO		-0.875		; window step = 2 ^ (16 * (KW_LO + KW_SPAN * X)):
 	equ	KW_SPAN		-0.125		; 0.5 s to 2 s
 	equ	KRT_MAX		0.999		; pad loop gain = KRT_MAX - KRT_SPAN * (1 - Amount) ^ 4:
 	equ	KRT_SPAN	0.126		; 8 s to near-infinite

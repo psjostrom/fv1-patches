@@ -65,8 +65,8 @@ def load(asm):
 def run(prog, pots, samples, probe=()):
     """Run prog on input samples (floats). Returns DACL and probed registers per sample.
 
-    pots is (Rate, Amount, Time). Rate is on POT0, Time on POT1 and Amount on
-    POT2, the Arachnid's knob order.
+    pots is (Rate, Amount, X). Rate is on POT0, X on POT1 and Amount on POT2,
+    the Arachnid's knob order.
     """
     regs = [0] * 64
     mem = [0] * 32768
@@ -180,7 +180,7 @@ def check_julia(prog):
     raddr = REG0 + 7
     phase = REG0
 
-    # Amount at zero leaves a plain delay of Time: 32 samples, 210 at noon, 388 at full.
+    # Amount at zero leaves a plain delay that X sets: 32 samples, 210 at noon, 388 at full.
     for lag, want in ((0.0, 32), (0.5, 210), (1.0, 388)):
         imp = [0.0] * 10 + [0.5] + [0.0] * 500
         out, _ = run(prog, (0.5, 0.0, lag), imp)
@@ -191,7 +191,7 @@ def check_julia(prog):
     tone = [0.5 * math.sin(2 * math.pi * 1000 * n / 32768) for n in range(3000)]
     out, probed = run(prog, (0.5, 0.0, 0.3), tone, probe=(raddr,))
     d = probed[-1][0] / 256
-    assert 0.2 < d % 1 < 0.8, 'pick a Time with a clearly fractional delay, got %.3f' % d
+    assert 0.2 < d % 1 < 0.8, 'pick an X with a clearly fractional delay, got %.3f' % d
     filt = onepole(tone, 0.784)
     i = int(d)
     ref = onepole([0.0] * (i + 1) + [
@@ -200,7 +200,7 @@ def check_julia(prog):
     err = max(abs(a - 1.122 * b) for a, b in zip(out[2000:], ref[2000:]))
     assert err < 1e-3, 'interpolated delay off by %.4f' % err
 
-    # Full Amount swings the delay to Time * (1 +- 0.729) at the Rate frequency.
+    # Full Amount swings the delay to X's delay * (1 +- 0.729) at the Rate frequency.
     out, probed = run(prog, (1.0, 1.0, 1.0), [0.0] * 24000, probe=(raddr,))
     ds = [p[0] / 256 for p in probed]
     lo, hi = min(ds), max(ds)
@@ -250,7 +250,7 @@ def check_warble(prog):
     _, probed = run(prog, (1.0, 1.0, 1.0), [0.0] * 65536, probe=(rnd, u))
     ticks = sum(1 for a, b in zip(probed, probed[1:]) if a[0] != b[0])
     assert 10 <= ticks <= 20, '%d ticks in 2 s' % ticks
-    # Full Time is 786 samples, and full Amount lets the drift reach 70 % either way.
+    # Full X is 786 samples, and full Amount lets the drift reach 70 % either way.
     ds = [p[1] / ONE * 2048 for p in probed[8000:]]
     assert 786 * 0.3 - 1 < min(ds) and max(ds) < 786 * 1.7 + 1, 'drift %.0f..%.0f' % (min(ds), max(ds))
     assert max(ds) - min(ds) > 300, 'drift spans only %.0f samples' % (max(ds) - min(ds))
@@ -267,7 +267,7 @@ def notch_db(prog, pots, f):
 
 
 def check_phaser(prog):
-    # The upper notch is at 2.41 times the stage frequency: 390 Hz at no Time, 3.1 kHz at full.
+    # The upper notch is at 2.41 times the stage frequency: 390 Hz at no X, 3.1 kHz at full.
     assert notch_db(prog, (0.5, 0.0, 0.0), 400) < -15
     assert notch_db(prog, (0.5, 0.0, 1.0), 3000) < -10
     assert notch_db(prog, (0.5, 0.0, 0.0), 3000) > -3
@@ -301,8 +301,8 @@ def wave_share(prog, time, f):
 
 
 def check_wave(prog, f, rest):
-    # Time morphs the LFO into a square, like the Boss TR-2's Wave knob. With
-    # no Time, a sine spends 0.4 of each cycle within 10 % of its top or
+    # X morphs the LFO into a square, like the Boss TR-2's Wave knob. With
+    # no X, a sine spends 0.4 of each cycle within 10 % of its top or
     # bottom, and a triangle spends 0.2 there. A square spends nearly all of
     # it there. Noon must stay well short of a square, or most of the knob
     # sounds the same.
@@ -362,7 +362,7 @@ def check_slicer(prog):
         f = tremolo_hz(probed, 999, 1999)
         assert abs(f - want) < want * 0.03, '%.2f Hz at Rate %.1f' % (f, rate_)
 
-    # Time picks one pattern per eighth of the knob. At full Amount the middle
+    # X picks one pattern per eighth of the knob. At full Amount the middle
     # of each step is fully up on a slice and silent on a rest.
     for z, want in enumerate(SLICES):
         got = ''.join('x' if mid(st) > 0.95 else '.' if mid(st) < 0.02 else '?' for st in bar((1.0, 1.0, (z + 0.5) / 8)))
@@ -405,16 +405,16 @@ def check_ratchet(prog):
         wraps = [n for n in range(1, len(probed)) if probed[n][0] < probed[n - 1][0]]
         return [(round(4 * probed[a][1] / ONE), g[a:b]) for a, b in zip(wraps, wraps[1:])], g
 
-    # With no Time every cycle is one plain pulse. At noon about 1 in 4
-    # rolls, and at full Time every cycle does, spread over 2, 3, 4 and rests.
+    # With no X every cycle is one plain pulse. At noon about 1 in 4
+    # rolls, and at full X every cycle does, spread over 2, 3, 4 and rests.
     cs, _ = cycles(0.0)
-    assert all(n == 1 for n, _ in cs), 'cycles roll with no Time'
+    assert all(n == 1 for n, _ in cs), 'cycles roll with no X'
     cs, _ = cycles(0.5)
     rolled = sum(n != 1 for n, _ in cs) / len(cs)
     assert 0.1 < rolled < 0.4, '%.2f of cycles roll at noon' % rolled
     cs, g = cycles(1.0)
     kinds = [n for n, _ in cs]
-    assert 1 not in kinds and all(kinds.count(n) >= 4 for n in (0, 2, 3, 4)), 'rolls at full Time: %s' % kinds
+    assert 1 not in kinds and all(kinds.count(n) >= 4 for n in (0, 2, 3, 4)), 'rolls at full X: %s' % kinds
     # A roll of n plays n pulses in its cycle, and nothing clicks.
     for n, seg in cs:
         pulses = sum(1 for a, b in zip(seg, seg[1:]) if a < 0.5 <= b)
@@ -428,61 +428,16 @@ def check_ratchet(prog):
     assert abs(db - TARGET_DB) < 1.0, 'level at no Amount is %.1f dB' % db
 
 
-def check_momentum(prog, top=-12, bottom=-36):
-    ph = REG0
-    for rate_, want in ((0.0, 1.1), (0.5, 4.32), (1.0, 11.0)):
-        _, probed = run(prog, (rate_, 1.0, 1.0), [0.0] * 3000, probe=(ph,))
-        f = tremolo_hz(probed, 1000, 2999)
-        assert abs(f - want) < want * 0.03, '%.2f Hz in silence at Rate %.1f' % (f, rate_)
-    # A note at -3 dB runs 4 times slower with no Time, at Rate at noon, and
-    # 4 times faster at full Time.
-    for time, want in ((0.0, 4.32 / 4), (0.5, 4.32), (1.0, 4.32 * 4)):
-        _, probed = run(prog, (0.5, 1.0, time), sine(200, 0.7, 6000), probe=(ph,))
-        f = tremolo_hz(probed, 3000, 5999)
-        assert abs(f - want) < want * 0.05, '%.2f Hz for a loud note at Time %.1f' % (f, time)
-    # A note fading 10 dB a second from -3 dB glides back to Rate as it passes
-    # the bottom of the bend window.
-    fade = [0.7 * math.sin(2 * math.pi * 196 * n / 32768) * 10 ** (-0.5 * n / 32768) for n in range(32768 * 4)]
-    _, probed = run(prog, (0.5, 1.0, 1.0), fade, probe=(ph,))
-    at = lambda db: int((-3 - db) / 10 * 32768)
-    f = [tremolo_hz(probed, at(db), at(db) + 2000) for db in (top + 1, (top + bottom) / 2, bottom - 5)]
-    assert f[0] > f[1] > f[2] and abs(f[2] - 4.32) < 0.15, 'speeds along a fading note %s' % f
-
-    env = envelope(prog, (0.5, 1.0, 0.5), 1000, blk=64)
-    assert min(env) < 0.01 and max(env) > 0.4, 'volume swings %.3f to %.3f' % (min(env), max(env))
-    db = level_db(prog, (0.5, 0.0, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level at no Amount is %.1f dB' % db
-
-
-def check_momentum_pick(prog):
-    ph = REG0
-    for rate_, want in ((0.0, 1.1), (0.5, 4.32), (1.0, 11.0)):
-        _, probed = run(prog, (rate_, 1.0, 1.0), [0.0] * 3000, probe=(ph,))
-        f = tremolo_hz(probed, 1000, 2999)
-        assert abs(f - want) < want * 0.03, '%.2f Hz in silence at Rate %.1f' % (f, rate_)
-    # A pluck at any level runs 4 times faster at full Time, 4 times slower
-    # with no Time and at Rate at noon, and is back at Rate within 1.2 s.
-    at = lambda t: 6000 + int(t * 32768)
-    for db in (-6, -24, -40):
-        x = [0.0] * 6000 + pluck(196, 2 * 32768, 10 ** (db / 20))
-        for time, want in ((0.0, 4.32 / 4), (0.5, 4.32), (1.0, 4.32 * 4)):
-            _, probed = run(prog, (0.5, 1.0, time), x, probe=(ph,))
-            f = [tremolo_hz(probed, at(t), at(t) + 600) for t in (0.05, 1.2)]
-            assert abs(f[0] - want) < want * 0.05 and abs(f[1] - 4.32) < 0.1, 'speeds %s after a %d dB pluck at Time %.1f' % (f, db, time)
-    # A pick 6 dB over a ringing note bends less than one from silence.
-    x = pluck(196, 32768, 10 ** (-30 / 20)) + pluck(196, 32768, 10 ** (-24 / 20))
-    _, probed = run(prog, (0.5, 1.0, 1.0), x, probe=(ph,))
-    f = tremolo_hz(probed, 32768 + 1600, 32768 + 2200)
-    assert 8 < f < 16, '%.2f Hz after a 6 dB repick' % f
-    # A steady note settles at Rate.
-    _, probed = run(prog, (0.5, 1.0, 1.0), sine(196, 0.05, 3 * 32768), probe=(ph,))
-    f = tremolo_hz(probed, 2 * 32768, 3 * 32768 - 1)
-    assert abs(f - 4.32) < 0.1, '%.2f Hz on a steady note' % f
-
-    env = envelope(prog, (0.5, 1.0, 0.5), 1000, blk=64)
-    assert min(env) < 0.01 and max(env) > 0.4, 'volume swings %.3f to %.3f' % (min(env), max(env))
-    db = level_db(prog, (0.5, 0.0, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level at no Amount is %.1f dB' % db
+def strings(picks, n, f=196):
+    """Karplus-Strong strings, one per (time in s, gain) pick, n samples long."""
+    import listen
+    rng = random.Random(3)
+    out = [0.0] * n
+    for t, g in picks:
+        one = [0.0] * n
+        listen.pluck(one, int(t * 32768), f, 2.0, rng)
+        out = [o + g * v for o, v in zip(out, one)]
+    return out
 
 
 def check_vibe(prog):
@@ -492,16 +447,16 @@ def check_vibe(prog):
         _, probed = run(prog, (0.5, depth, 0.0), [0.0] * 60000, probe=(lp,))
         lps = [p[0] / ONE * 16 for p in probed[8000:]]
         assert abs(min(lps) + 4 + want) < 0.3 and abs(max(lps) + 4 - want) < 0.3, 'sweep %.2f..%.2f' % (min(lps), max(lps))
-    # With full Time the photocell rises in short jumps and falls slowly, so
+    # With full X the photocell rises in short jumps and falls slowly, so
     # the sweep hangs near its top: its mean sits about half an octave higher
-    # than with no Time. Rate 0.34 is a 1.7 Hz lamp.
+    # than with no X. Rate 0.34 is a 1.7 Hz lamp.
     _, probed = run(prog, (0.34, 0.6, 1.0), [0.0] * 60000, probe=(cell, lp))
     cells = [p[0] for p in probed[8000:]]
     rising = sum(1 for a, b in zip(cells, cells[1:]) if b > a)
     assert rising < 0.45 * len(cells), 'photocell rises %.0f%% of the time' % (100 * rising / len(cells))
     _, fast = run(prog, (0.34, 0.6, 0.0), [0.0] * 60000, probe=(lp,))
     mean = lambda pr, i: sum(p[i] for p in pr[8000:]) / ONE * 16 / (len(pr) - 8000)
-    assert mean(probed, 1) - mean(fast, 0) > 0.4, 'Time moves the mean sweep %.2f octaves' % (mean(probed, 1) - mean(fast, 0))
+    assert mean(probed, 1) - mean(fast, 0) > 0.4, 'X moves the mean sweep %.2f octaves' % (mean(probed, 1) - mean(fast, 0))
 
     db = level_db(prog, (0.5, 0.5, 0.5))
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
@@ -509,11 +464,11 @@ def check_vibe(prog):
 
 def check_tape(prog):
     u = REG0 + 9
-    # Time is exponential: 5 ms, 12 ms at noon, 30 ms.
+    # X is exponential: 5 ms, 12 ms at noon, 30 ms.
     for lag, want in ((0.0, 164), (0.5, 402), (1.0, 983)):
         out, _ = run(prog, (0.5, 0.0, lag), [0.0] * 10 + [0.5] + [0.0] * 1100)
         assert abs(peak_delay(out, 10) - want) <= 3, 'lag %.1f' % lag
-    # Full Amount swings the head up to 131 samples either side, whatever the Time.
+    # Full Amount swings the head up to 131 samples either side, whatever the X.
     # The full 131 needs a wow peak and a flutter peak at once, so expect at least 105.
     for lag, centre in ((0.0, 164), (1.0, 983)):
         _, probed = run(prog, (1.0, 1.0, lag), [0.0] * 30000, probe=(u,))
@@ -527,92 +482,6 @@ def check_tape(prog):
 def grain_ms(prog, pots, inc_reg):
     _, probed = run(prog, pots, [0.0] * 4, probe=(inc_reg,))
     return 0.5 / (probed[-1][0] / ONE) / 32.768
-
-
-def check_reverse(prog):
-    inc, kq, tap = REG0 + 2, REG0 + 6, REG0 + 11
-    for lag, want in ((0.0, 67), (0.5, 146), (1.0, 320)):
-        assert abs(grain_ms(prog, (0.5, 0.0, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
-    # Rate picks the speed zone: octave down, normal, octave up.
-    for rate, want in ((0.1, 0.375), (0.5, 0.5), (0.9, 0.75)):
-        _, probed = run(prog, (rate, 0.0, 0.5), [0.0] * 4, probe=(kq,))
-        assert probed[-1][0] / ONE == want, 'zone at Rate %.1f' % rate
-    # A rising ramp comes back falling, at the same speed.
-    ramp = [(i % 4000) / 4000 * 0.5 for i in range(14000)]
-    _, probed = run(prog, (0.5, 0.0, 0.5), ramp, probe=(tap,))
-    slopes = sorted((b[0] - a[0]) / ONE for a, b in zip(probed[10000:10400], probed[10001:10401]))
-    assert abs(slopes[len(slopes) // 2] + 0.5 / 4000) < 1e-6, 'reversed slope %.3g' % slopes[len(slopes) // 2]
-
-    db = level_db(prog, (0.5, 0.0, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level with no repeats is %.1f dB' % db
-
-
-def check_haze(prog):
-    pha, ona, offa, phb, onb = REG0, REG0 + 4, REG0 + 9, REG0 + 1, REG0 + 16
-    # Amount at zero leaves a plain delay at the reach, 134 ms at every grain length.
-    for lag in (0.0, 0.5, 1.0):
-        out, _ = run(prog, (1.0, 0.0, lag), [0.0] * 10 + [0.5] + [0.0] * 16000)
-        assert abs(peak_delay(out, 10) / 32.768 - 134) < 1, 'reach at Time %.1f' % lag
-    # Full Amount scatters the grain starts across reach * (1 +- 0.9).
-    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 30000, probe=(offa,))
-    starts_ = {p[0] >> 8 for p in probed[2000:]}
-    assert len(starts_) > 15, '%d distinct grain starts' % len(starts_)
-    assert min(starts_) > 0.1 * 4390 - 2 and max(starts_) < 1.9 * 4390 + 2, 'starts %d..%d' % (min(starts_), max(starts_))
-    # Rate sets the odds that a grain plays: 25 %, 62.5 % at noon, every grain.
-    for rate, lo, hi in ((0.0, 0.17, 0.33), (0.5, 0.53, 0.72), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 4, probe=(pha, ona, phb, onb))
-        plays = [probed[i][1] > 0 for i in starts(probed, 0)] + [probed[i][3] > 0 for i in starts(probed, 2)]
-        assert lo <= sum(plays) / len(plays) <= hi, '%.2f of grains play at Rate %.1f' % (sum(plays) / len(plays), rate)
-
-    # A quarter second of the cloud swings with which grains start where, so measure 2 s.
-    db = level_db(prog, (1.0, 0.5, 0.5), n=65536)
-    assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
-
-
-def check_mosaic(prog):
-    inc, pha = REG0 + 2, REG0
-    for time, want in ((0.0, 50), (0.5, 141), (1.0, 400)):
-        assert abs(grain_ms(prog, (1.0, 0.0, time), inc) - want) < want * 0.03, 'grain at Time %.1f' % time
-    # A 440 Hz tone comes back an octave up from grain A and an octave down from grain B.
-    x = sine(440, 0.3, 40000)
-    out, probed = run(prog, (1.0, 0.0, 0.8), x, probe=(pha,))
-    ph = [p[0] / ONE for p in probed]
-    a = [out[i] for i in range(20000, 40000) if abs(ph[i] - 0.25) < 0.05]
-    b = [out[i] for i in range(20000, 40000) if ph[i] < 0.03 or ph[i] > 0.47]
-
-    def hz(seg):
-        return sum(1 for u, v in zip(seg, seg[1:]) if u < 0 <= v) * 32768 / len(seg)
-    assert 800 < hz(a) < 960 and 190 < hz(b) < 260, 'grains at %.0f Hz and %.0f Hz' % (hz(a), hz(b))
-
-    # At zero Rate about a quarter of grain A's grains sound at their peak, where grain B is silent.
-    out, probed = run(prog, (0.0, 0.0, 0.0), sine(440, 0.3, 32768 * 4), probe=(pha,))
-    ph = [p[0] / ONE for p in probed]
-    st = [i for i in starts(probed, 0) if i > 16384]
-    loud = [rms([out[i] for i in range(s, e) if abs(ph[i] - 0.25) < 0.05]) > 0.05 for s, e in zip(st, st[1:])]
-    assert 0.15 < sum(loud) / len(loud) < 0.35, '%d of %d grains play at zero Rate' % (sum(loud), len(loud))
-
-    db = level_db(prog, (1.0, 0.0, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level with no cascade is %.1f dB' % db
-
-
-def check_glitch(prog):
-    count, rev = REG0 + 9, REG0 + 11
-    # With no Rate the dry signal passes untouched, at the +1 dB wet gain.
-    x = guitarish(5000)
-    out, _ = run(prog, (0.0, 1.0, 0.5), x)
-    assert max(abs(a - 1.122 * b) for a, b in zip(out, x)) < 1e-3, 'dry is changed with no Rate'
-    # Full Rate fires about 2 glitches a second, and full Amount reverses some repeats.
-    for depth in (0.0, 1.0):
-        _, probed = run(prog, (1.0, depth, 0.5), [0.0] * 32768 * 8, probe=(count, rev))
-        fires = sum(1 for a, b in zip(probed, probed[1:]) if a[0] == 0 and b[0] > 0) / 8
-        reversed_ = sum(1 for p in probed if p[0] > 0 and p[1] < 0)
-        assert 1.4 < fires < 2.6, '%.2f glitches a second' % fires
-        assert (reversed_ > 0) == (depth > 0), 'reversed samples: %d at Amount %.0f' % (reversed_, depth)
-    # While a glitch runs, the output is the repeat, not the dry signal.
-    x = guitarish(32768 * 2)
-    out, probed = run(prog, (1.0, 1.0, 1.0), x, probe=(count,))
-    during = [o - 1.122 * d for o, d, p in zip(out, x, probed) if p[0] > 0]
-    assert rms(during) > 0.5 * rms(x), 'glitches barely change the output: %.3f' % rms(during)
 
 
 def zc_hz(seg):
@@ -660,69 +529,38 @@ def check_filter(prog):
 
 def check_warp(prog):
     u = REG0 + 10
-    # Time shrinks the rising part of each cycle from a half to a tenth.
+    # X shrinks the rising part of each cycle from a half to a tenth.
     for lag, lo, hi in ((0.0, 0.45, 0.55), (1.0, 0.07, 0.14)):
         _, probed = run(prog, (0.8, 1.0, lag), [0.0] * 32768, probe=(u,))
         ds = [p[0] / ONE * 1024 for p in probed[4000:]]
         rising = sum(1 for a, b in zip(ds, ds[1:]) if b > a) / len(ds)
-        assert lo < rising < hi, 'rising %.2f of the time at Time %.0f' % (rising, lag)
+        assert lo < rising < hi, 'rising %.2f of the time at X %.0f' % (rising, lag)
         assert abs(min(ds) - 229 * 0.271) < 3 and abs(max(ds) - 229 * 1.729) < 3, 'swing %.0f..%.0f' % (min(ds), max(ds))
-    db = level_db(prog, (0.5, 0.5, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
-
-
-def check_stretch(prog):
-    behind, inc = REG0 + 6, REG0 + 2
-    # The playhead falls behind at 1 - speed samples per sample, between 0.02 s and 0.9 s.
-    for rate, want in ((0.0, 0.9), (0.5, 0.5), (1.0, 0.1)):
-        _, probed = run(prog, (rate, 0.0, 0.5), [0.0] * 65536, probe=(behind,))
-        b = [p[0] / ONE for p in probed]
-        assert abs((b[3000] - b[1000]) / 2000 * 32768 - want) < 0.02, 'playhead at Rate %.1f' % rate
-        assert min(b) > 0.019 and max(b) < 0.902, 'playhead %.3f..%.3f' % (min(b), max(b))
-    for lag, want in ((0.0, 40), (0.5, 127), (1.0, 400)):
-        assert abs(grain_ms(prog, (0.5, 0.0, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
-    assert changed(prog, (0.5, 0.5, 0.5)) > 0.5, 'the stretch sounds like the input'
     db = level_db(prog, (0.5, 0.5, 0.5))
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
 
 
 def check_tunnel(prog):
     loop = REG0 + 5
-    for lag, want in ((0.0, 60), (0.5, 173), (1.0, 500)):
-        _, probed = run(prog, (0.0, 0.0, lag), [0.0] * 4, probe=(loop,))
-        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.02, 'loop at Time %.1f' % lag
+    for rate, want in ((1.0, 60), (0.5, 173), (0.0, 500)):
+        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 4, probe=(loop,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.02, 'loop at Rate %.1f' % rate
     # A burst dies within a second with no Amount, and holds as a drone at full Amount.
     x = guitarish(9830) + [0.0] * 32768 * 6
     after = lambda out, t: rms(out[9830 + int(t * 32768):9830 + int(t * 32768) + 3000])
-    out, _ = run(prog, (0.3, 0.0, 0.5), x)
+    out, _ = run(prog, (0.5, 0.0, 0.3), x)
     assert after(out, 1) < 0.01, 'no Amount still holds'
-    out, _ = run(prog, (0.3, 1.0, 0.5), x)
+    out, _ = run(prog, (0.5, 1.0, 0.3), x)
     assert after(out, 5) > 0.3 * after(out, 1), 'full Amount does not hold'
     # The wander glides between samples. A read that jumps whole samples adds
     # a hash, which shows in the fourth difference of a clean 500 Hz tone.
-    for pots in ((1.0, 0.0, 0.5), (0.3, 1.0, 0.3)):
+    for pots in ((0.5, 0.0, 1.0), (0.7, 1.0, 0.3)):
         out, _ = run(prog, pots, sine(500, 0.3, 32768))
         seg = out[16384:]
         d4 = [seg[i - 2] - 4 * seg[i - 1] + 6 * seg[i] - 4 * seg[i + 1] + seg[i + 2] for i in range(2, len(seg) - 2)]
         assert rms(d4) < 0.003 * rms(seg), 'hash at knobs %s' % (pots,)
     db = level_db(prog, (0.5, 0.5, 0.5))
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
-
-
-def check_dissolve(prog):
-    hold, target, tph = REG0 + 4, REG0 + 6, REG0 + 1
-    # Amount lowers the sample rate from 32 kHz to 1.5 kHz.
-    for depth, want in ((0.0, 32768), (0.5, 7000), (1.0, 1500)):
-        _, probed = run(prog, (0.0, depth, 0.5), sine(440, 0.3, 8000), probe=(hold,))
-        new = sum(1 for a, b in zip(probed[4000:], probed[4001:]) if a != b) * 32768 / 4000
-        assert abs(new - want) < want * 0.1, '%.0f samples a second at Amount %.1f' % (new, depth)
-    # Full Rate drops out about 70 % of the ticks.
-    _, probed = run(prog, (1.0, 0.0, 0.0), [0.1] * 32768 * 6, probe=(target, tph))
-    ticks = [i for i in range(1, len(probed)) if probed[i][1] < probed[i - 1][1]]
-    share = sum(1 for i in ticks if probed[i][0] == 0) / len(ticks)
-    assert 0.6 < share < 0.8, '%.2f of ticks drop out' % share
-    db = level_db(prog, (0.0, 0.5, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level with no dropouts is %.1f dB' % db
 
 
 def check_juliasq(prog):
@@ -738,7 +576,7 @@ def check_arp(prog):
     pha, ka = REG0, REG0 + 19
     # A 220 Hz tone comes back as root, fifth, octave, fifth: 220, 330, 440, 330 Hz.
     x = sine(220, 0.3, 32768 * 3)
-    out, probed = run(prog, (1.0, 0.0, 0.5), x, probe=(pha, ka))
+    out, probed = run(prog, (0.5, 1.0, 0.0), x, probe=(pha, ka))
     heard = {220: [], 330: [], 440: []}
     key, seg = None, []
     for i in range(20000, len(out)):
@@ -753,14 +591,14 @@ def check_arp(prog):
     for want, got in heard.items():
         assert got and all(abs(f - want) < 3 for f in got), 'step %d Hz came out at %s' % (want, got)
 
-    # At zero Rate about a quarter of grain A's steps sound at their peak, where grain B is silent.
-    out, probed = run(prog, (0.0, 0.0, 0.0), sine(220, 0.3, 32768 * 6), probe=(pha,))
+    # At zero Amount about a quarter of grain A's steps sound at their peak, where grain B is silent.
+    out, probed = run(prog, (1.0, 0.0, 0.0), sine(220, 0.3, 32768 * 6), probe=(pha,))
     ph = [p[0] / ONE for p in probed]
     st = [i for i in starts(probed, 0) if i > 16384]
     loud = [rms([out[i] for i in range(s, e) if abs(ph[i] - 0.25) < 0.04]) > 0.05 for s, e in zip(st, st[1:])]
-    assert 0.15 < sum(loud) / len(loud) < 0.35, '%d of %d steps play at zero Rate' % (sum(loud), len(loud))
+    assert 0.15 < sum(loud) / len(loud) < 0.35, '%d of %d steps play at zero Amount' % (sum(loud), len(loud))
 
-    db = level_db(prog, (1.0, 0.0, 0.5))
+    db = level_db(prog, (0.5, 1.0, 0.0))
     assert abs(db - TARGET_DB) < 1.0, 'level with no feedback is %.1f dB' % db
 
 
@@ -808,198 +646,182 @@ def band_db(prog, pots, f, g, secs_=4):
 
 def check_hold(prog):
     pha, inc, ga, rec = REG0, REG0 + 2, REG0 + 4, REG0 + 9
-    for lag, want in ((0.0, 50), (0.5, 141), (1.0, 400)):
-        assert abs(grain_ms(prog, (1.0, 0.5, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
-    # Rate sets the odds that a grain plays: 1 in 4, 5 in 8 at noon, every grain.
-    for rate, lo, hi in ((0.0, 0.17, 0.33), (0.5, 0.53, 0.72), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.5, 0.0), [0.0] * 32768 * 4, probe=(pha, ga))
+    for rate, want in ((0.0, 400), (0.5, 141), (1.0, 50)):
+        assert abs(grain_ms(prog, (rate, 1.0, 0.5), inc) - want) < want * 0.03, 'grain at Rate %.1f' % rate
+    # Amount sets the odds that a grain plays: 1 in 4, 5 in 8 at noon, every grain.
+    for amount, lo, hi in ((0.0, 0.17, 0.33), (0.5, 0.53, 0.72), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (1.0, amount, 0.5), [0.0] * 32768 * 4, probe=(pha, ga))
         ss = starts(probed, 0)
         plays = sum(1 for i in ss if probed[i][1] < 0) / len(ss)
-        assert lo <= plays <= hi, '%.2f of grains play at Rate %.1f' % (plays, rate)
+        assert lo <= plays <= hi, '%.2f of grains play at Amount %.1f' % (plays, amount)
 
     # Playing, then a stop with only hum at -60 dB. The hum never restarts
-    # recording. Full Amount holds the pad, and no Amount fades it with a 2 s
-    # time constant.
+    # recording. Full X holds the pad, and no X fades it with a 2 s time
+    # constant.
     x = guitarish(32768) + [0.001 * math.sin(2 * math.pi * 50 * i / 32768) for i in range(5 * 32768)]
-    out, probed = run(prog, (1.0, 1.0, 0.5), x, probe=(rec,))
+    out, probed = run(prog, (0.5, 1.0, 1.0), x, probe=(rec,))
     assert max(p[0] for p in probed[2 * 32768:]) < ONE // 100, 'the hum restarts recording'
-    assert secs(out, 5) > 0.8 * secs(out, 0.5), 'full Amount lets the pad go'
-    out, _ = run(prog, (1.0, 0.0, 0.5), x)
-    assert 0.28 < secs(out, 4) / secs(out, 2) < 0.48, 'no Amount fades by %.2f in 2 s' % (secs(out, 4) / secs(out, 2))
+    assert secs(out, 5) > 0.8 * secs(out, 0.5), 'full X lets the pad go'
+    out, _ = run(prog, (0.5, 1.0, 0.0), x)
+    assert 0.28 < secs(out, 4) / secs(out, 2) < 0.48, 'no X fades by %.2f in 2 s' % (secs(out, 4) / secs(out, 2))
 
     # A plucked note that rings out freezes while it is still full, so the pad
     # stays loud long after the note has died.
     x = pluck(220, 6 * 32768)
-    out, _ = run(prog, (1.0, 1.0, 0.5), x)
+    out, _ = run(prog, (0.5, 1.0, 1.0), x)
     assert secs(out, 5) > 0.5 * secs(out, 0.25) and secs(out, 5) > 10 * secs(x, 5), 'the pad holds a faded note'
 
     # A new note after a freeze starts recording again, and the pad follows it.
     x = guitarish(32768) + [0.0] * 32768 + sine(440, 0.2, 2 * 32768)
-    out, probed = run(prog, (1.0, 1.0, 0.5), x, probe=(rec,))
+    out, probed = run(prog, (0.5, 1.0, 1.0), x, probe=(rec,))
     assert probed[-1][0] > ONE * 0.99 and abs(zc_hz(out[int(3.5 * 32768):]) - 440) < 10, 'the pad does not let go'
 
-    db = level_db(prog, (1.0, 0.5, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
-
-
-def check_drift(prog):
-    ph, inc, offa, keep, u, ona, onb = REG0, REG0 + 1, REG0 + 6, REG0 + 8, REG0 + 14, REG0 + 19, REG0 + 20
-    for lag, want in ((0.0, 40), (0.5, 155), (1.0, 600)):
-        assert abs(grain_ms(prog, (1.0, 0.5, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
-    # Grains start within 149 ms * (1 +- 0.6).
-    _, probed = run(prog, (1.0, 0.0, 0.0), [0.0] * 32768 * 2, probe=(offa,))
-    ms = {p[0] / ONE * 1000 for p in probed[2000:]}
-    assert len(ms) > 15 and 0.4 * 148.65 - 1 < min(ms) and max(ms) < 1.6 * 148.65 + 1, 'starts %.0f..%.0f ms' % (min(ms), max(ms))
-    # The wow swings the pitch by Amount * 8 cents.
-    for depth, want in ((0.0, 0.0), (0.5, 4.0), (1.0, 8.0)):
-        cents = wow_cents(prog, (1.0, depth, 0.5), u)
-        assert abs(cents - want) < 0.5, 'wow %.1f cents at Amount %.1f' % (cents, depth)
-    # Full Amount drops out 3 in 10 half grains, and no Amount none.
-    for depth, lo, hi in ((0.0, 0.0, 0.0), (1.0, 0.2, 0.4)):
-        _, probed = run(prog, (1.0, depth, 0.0), [0.0] * 32768 * 4, probe=(ph, keep))
-        drops = [probed[i][1] < ONE // 2 for i in starts(probed, 0)]
-        assert lo <= sum(drops) / len(drops) <= hi, '%.2f dropped at Amount %.0f' % (sum(drops) / len(drops), depth)
-    # Rate sets the odds that a grain plays: 25 %, 62.5 % at noon, every grain.
-    # Grain A starts when the phase wraps, and grain B when it passes a quarter.
-    for rate, lo, hi in ((0.0, 0.17, 0.33), (0.5, 0.53, 0.72), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 4, probe=(ph, ona, onb))
-        b = [i for i in range(1, len(probed)) if probed[i - 1][0] < ONE // 4 <= probed[i][0]]
-        plays = [probed[i][1] > 0 for i in starts(probed, 0)] + [probed[i][2] > 0 for i in b]
-        assert lo <= sum(plays) / len(plays) <= hi, '%.2f of grains play at Rate %.1f' % (sum(plays) / len(plays), rate)
-
-    assert changed(prog, (1.0, 0.5, 0.5)) > 0.5, 'the cloud sounds like the input'
-    # A quarter second of the cloud swings with where the dropouts fall, so measure 2 s.
-    db = level_db(prog, (1.0, 0.5, 0.5), n=65536)
+    db = level_db(prog, (0.5, 1.0, 0.5))
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
 
 
 def check_octavecloud(prog):
     pha, phb, inc, offa, offb, stpa, stpb = REG0, REG0 + 1, REG0 + 2, REG0 + 8, REG0 + 9, REG0 + 10, REG0 + 11
     ona, onb = REG0 + 15, REG0 + 16
-    for lag, want in ((0.0, 50), (0.5, 141), (1.0, 400)):
-        assert abs(grain_ms(prog, (1.0, 0.5, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
+    for rate, want in ((1.0, 50), (0.5, 141), (0.0, 400)):
+        assert abs(grain_ms(prog, (rate, 1.0, 0.5), inc) - want) < want * 0.03, 'grain at Rate %.1f' % rate
     # Grains start a grain length plus 106 ms * (1 +- 0.8) back.
-    _, probed = run(prog, (1.0, 0.0, 0.0), [0.0] * 32768 * 2, probe=(offa,))
+    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768 * 2, probe=(offa,))
     ms = {p[0] / ONE * 1000 for p in probed[2000:]}
     assert len(ms) > 15 and 50 + 0.2 * 106 - 1 < min(ms) and max(ms) < 50 + 1.8 * 106 + 1, 'starts %.0f..%.0f ms' % (min(ms), max(ms))
-    # Rate sets the odds that a grain plays: 1 in 4 at zero, every grain at full.
-    for rate, lo, hi in ((0.0, 0.17, 0.33), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 4, probe=(pha, ona, phb, onb))
+    # Amount sets the odds that a grain plays: 1 in 4 at zero, every grain at full.
+    for amount, lo, hi in ((0.0, 0.17, 0.33), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 4, probe=(pha, ona, phb, onb))
         on = [probed[i][1] > 0 for i in starts(probed, 0)] + [probed[i][3] > 0 for i in starts(probed, 2)]
-        assert lo <= sum(on) / len(on) <= hi, '%.2f of grains play at Rate %.0f' % (sum(on) / len(on), rate)
-    # Amount sets the odds of an octave grain: none, up to 1 in 4. One octave
+        assert lo <= sum(on) / len(on) <= hi, '%.2f of grains play at Amount %.0f' % (sum(on) / len(on), amount)
+    # X sets the odds of an octave grain: none, up to 1 in 3. One octave
     # grain in eight steps one sample nearer each sample, an octave up. The
     # rest step half a sample further back, an octave down.
-    _, probed = run(prog, (1.0, 0.0, 0.0), [0.0] * 32768 * 4, probe=(pha, stpa))
-    assert all(probed[i][1] == 0 for i in starts(probed, 0)), 'octave grains with no Amount'
-    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768 * 16, probe=(pha, stpa, phb, stpb))
+    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768 * 4, probe=(pha, stpa))
+    assert all(probed[i][1] == 0 for i in starts(probed, 0)), 'octave grains with no X'
+    _, probed = run(prog, (1.0, 1.0, 1.0), [0.0] * 32768 * 16, probe=(pha, stpa, phb, stpb))
     steps = [probed[i][1] for i in starts(probed, 0)] + [probed[i][3] for i in starts(probed, 2)]
     octs = [s for s in steps if s]
     assert set(octs) == {ONE >> 16, -(ONE >> 15)}, 'octave steps %s' % set(octs)
-    assert 0.18 <= len(octs) / len(steps) <= 0.32, '%.2f octave grains at full Amount' % (len(octs) / len(steps))
+    assert 0.18 <= len(octs) / len(steps) <= 0.32, '%.2f octave grains at full X' % (len(octs) / len(steps))
     up = sum(s < 0 for s in octs) / len(octs)
     assert 0.06 <= up <= 0.2, '%.2f of octave grains go up' % up
     # Every read stays inside the 26000-sample buffer and behind the write
     # point, with the longest grains and every octave grain choice.
-    _, probed = run(prog, (1.0, 1.0, 1.0), [0.0] * 32768 * 20, probe=(pha, phb, offa, offb))
+    _, probed = run(prog, (0.0, 1.0, 1.0), [0.0] * 32768 * 20, probe=(pha, phb, offa, offb))
     first = max(starts(probed, 0)[0], starts(probed, 1)[0])
     reads = [v >> 8 for p in probed[first:] for v in p[2:]]
     assert 0 < min(reads) and max(reads) < 26000, 'reads %d..%d samples back' % (min(reads), max(reads))
-    # The octave down is heard, but below the note: none with no Amount, and
-    # at noon 5 to 14 dB under the note. The octave up shows at full Amount,
-    # under the octave down.
-    assert band_db(prog, (1.0, 0.0, 0.5), 110, 220) < -25, 'an octave down with no Amount'
-    db = band_db(prog, (1.0, 0.5, 0.5), 110, 220)
+    # The octave down is heard, but below the note: none with no X, and at
+    # noon 5 to 14 dB under the note. The octave up shows at full X, under
+    # the octave down.
+    assert band_db(prog, (0.5, 1.0, 0.0), 110, 220) < -25, 'an octave down with no X'
+    db = band_db(prog, (0.5, 1.0, 0.5), 110, 220)
     assert -14 < db < -5, 'octave down at noon is %.1f dB under the note' % -db
-    down, up = band_db(prog, (1.0, 1.0, 0.5), 110, 220), band_db(prog, (1.0, 1.0, 0.5), 440, 220)
-    assert -20 < up < down, 'octave up %.1f dB, octave down %.1f dB at full Amount' % (up, down)
+    down, up = band_db(prog, (0.5, 1.0, 1.0), 110, 220), band_db(prog, (0.5, 1.0, 1.0), 440, 220)
+    assert -20 < up < down, 'octave up %.1f dB, octave down %.1f dB at full X' % (up, down)
 
-    db = level_db(prog, (1.0, 0.5, 0.5))
+    db = level_db(prog, (0.5, 1.0, 0.5))
+    assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
+
+
+def check_octaveupcloud(prog):
+    pha, phb, inc, offa, offb, upa, upb = REG0, REG0 + 1, REG0 + 2, REG0 + 8, REG0 + 9, REG0 + 10, REG0 + 11
+    ona, onb = REG0 + 15, REG0 + 16
+    for rate, want in ((1.0, 50), (0.5, 141), (0.0, 400)):
+        assert abs(grain_ms(prog, (rate, 1.0, 0.5), inc) - want) < want * 0.03, 'grain at Rate %.1f' % rate
+    # Grains start a grain length plus 106 ms * (1 +- 0.8) back.
+    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768 * 2, probe=(offa,))
+    ms = {p[0] / ONE * 1000 for p in probed[2000:]}
+    assert len(ms) > 15 and 50 + 0.2 * 106 - 1 < min(ms) and max(ms) < 50 + 1.8 * 106 + 1, 'starts %.0f..%.0f ms' % (min(ms), max(ms))
+    # Amount sets the odds that a grain plays: 1 in 4 at zero, every grain at full.
+    for amount, lo, hi in ((0.0, 0.17, 0.33), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 4, probe=(pha, ona, phb, onb))
+        on = [probed[i][1] > 0 for i in starts(probed, 0)] + [probed[i][3] > 0 for i in starts(probed, 2)]
+        assert lo <= sum(on) / len(on) <= hi, '%.2f of grains play at Amount %.0f' % (sum(on) / len(on), amount)
+    # X sets the odds of an octave grain: none, up to 1 in 4.
+    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768 * 4, probe=(pha, upa))
+    assert all(probed[i][1] == 0 for i in starts(probed, 0)), 'octave grains with no X'
+    _, probed = run(prog, (1.0, 1.0, 1.0), [0.0] * 32768 * 16, probe=(pha, upa, phb, upb))
+    ups = [probed[i][1] for i in starts(probed, 0)] + [probed[i][3] for i in starts(probed, 2)]
+    assert set(ups) == {0, -ONE}, 'octave flags %s' % set(ups)
+    assert 0.25 <= ups.count(-ONE) / len(ups) <= 0.42, '%.2f octave grains at full X' % (ups.count(-ONE) / len(ups))
+    # An octave grain moves its read point one sample nearer each sample. A
+    # grain starts where its phase wraps, and its new read point can lie
+    # anywhere, so those samples are left out.
+    _, probed = run(prog, (1.0, 1.0, 1.0), [0.0] * 32768 * 4, probe=(offa, upa, pha))
+    moves = {probed[i - 1][0] - probed[i][0] for i in range(2000, len(probed))
+             if probed[i][1] and probed[i - 1][1] and probed[i][2] >= probed[i - 1][2]}
+    assert moves == {ONE >> 15}, 'octave grains move %s per sample' % moves
+    # Every read stays inside the 19500-sample buffer and behind the write
+    # point, with the longest grains and every octave grain choice.
+    _, probed = run(prog, (0.0, 1.0, 1.0), [0.0] * 32768 * 20, probe=(pha, phb, offa, offb))
+    first = max(starts(probed, 0)[0], starts(probed, 1)[0])
+    reads = [v >> 8 for p in probed[first:] for v in p[2:]]
+    assert 0 < min(reads) and max(reads) < 19500, 'reads %d..%d samples back' % (min(reads), max(reads))
+    # The octave up is heard, but below the note: none with no X, and at
+    # noon 6 to 14 dB under the note. Octave grains never feed back, so two
+    # octaves up stays absent even at full X.
+    assert band_db(prog, (0.5, 1.0, 0.0), 440, 220) < -25, 'an octave up with no X'
+    db = band_db(prog, (0.5, 1.0, 0.5), 440, 220)
+    assert -14 < db < -6, 'octave up at noon is %.1f dB under the note' % -db
+    assert band_db(prog, (0.5, 1.0, 1.0), 880, 220) < -30, 'two octaves up at full X'
+
+    db = level_db(prog, (0.5, 1.0, 0.5))
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
 
 
 def check_chance(prog):
     ph, dly, catch, stpa = REG0, REG0 + 2, REG0 + 12, REG0 + 16
-    for lag, want in ((0.0, 100), (0.5, 253), (1.0, 640)):
-        _, probed = run(prog, (0.5, 0.0, lag), [0.0] * 16384, probe=(dly,))
-        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.02, 'echo at Time %.1f' % lag
-    # Rate squared sets the odds that a slice is caught. Slices tick when grain
+    for rate, want in ((1.0, 100), (0.5, 253), (0.0, 640)):
+        _, probed = run(prog, (rate, 0.5, 0.0), [0.0] * 16384, probe=(dly,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.02, 'echo at Rate %.1f' % rate
+    # Amount squared sets the odds that a slice is caught. Slices tick when grain
     # B starts, as the phase passes a quarter. Half the grains play backwards.
-    _, probed = run(prog, (0.5, 0.0, 0.0), [0.0] * 32768 * 8, probe=(ph, catch, stpa))
+    _, probed = run(prog, (1.0, 0.5, 0.0), [0.0] * 32768 * 8, probe=(ph, catch, stpa))
     ticks = [i for i in range(1, len(probed)) if probed[i - 1][0] < ONE // 4 <= probed[i][0]]
     caught = sum(1 for i in ticks if probed[i][1] > 0) / len(ticks)
     assert 0.17 < caught < 0.33, '%.2f of slices caught at noon' % caught
     back = [probed[i][2] > 0 for i in starts(probed, 0)]
     assert 0.38 < sum(back) / len(back) < 0.62, '%.2f of grains backwards' % (sum(back) / len(back))
-    out, _ = run(prog, (0.0, 1.0, 0.5), guitarish(32768))
-    assert max(abs(v) for v in out) < 1e-3, 'Rate at zero still catches'
+    out, _ = run(prog, (0.5, 0.0, 1.0), guitarish(32768))
+    assert max(abs(v) for v in out) < 1e-3, 'Amount at zero still catches'
     # On a rising ramp, the backward grains run down.
-    assert 0.4 < falling(prog, (1.0, 0.0, 0.5)) < 0.8, 'the echo does not reverse'
-    # With a 640 ms echo, a caught burst plays once with no Amount. Full Amount
-    # still repeats it 2 s later.
+    assert 0.4 < falling(prog, (0.5, 1.0, 0.0)) < 0.8, 'the echo does not reverse'
+    # With a 640 ms echo, a caught burst plays once with no X. Full X still
+    # repeats it 2 s later.
     x = guitarish(16384) + [0.0] * 32768 * 3
-    out, _ = run(prog, (1.0, 0.0, 1.0), x)
-    assert secs(out, 1.5) < 1e-3, 'no Amount still repeats'
-    out, _ = run(prog, (1.0, 1.0, 1.0), x)
-    assert secs(out, 2.5) > 0.1 * secs(out, 0.75), 'full Amount does not repeat'
+    out, _ = run(prog, (0.0, 1.0, 0.0), x)
+    assert secs(out, 1.5) < 1e-3, 'no X still repeats'
+    out, _ = run(prog, (0.0, 1.0, 1.0), x)
+    assert secs(out, 2.5) > 0.1 * secs(out, 0.75), 'full X does not repeat'
 
     assert changed(prog, (0.5, 0.5, 0.5)) > 0.5, 'the echo sounds like the input'
-    db = level_db(prog, (1.0, 0.0, 0.5))
+    db = level_db(prog, (0.5, 1.0, 0.0))
     assert abs(db - TARGET_DB) < 1.0, 'level with every slice caught is %.1f dB' % db
-
-
-def check_rewind(prog):
-    ph, ga, offa, u = REG0, REG0 + 3, REG0 + 7, REG0 + 13
-    # Forward grains start within 63 ms * (1 +- 0.3).
-    _, probed = run(prog, (1.0, 0.0, 0.5), [0.0] * 32768, probe=(ph, offa))
-    ms = [probed[i][1] / ONE * 1000 for i in starts(probed, 0)]
-    assert 0.7 * 63 - 1 < min(ms) and max(ms) < 1.3 * 63 + 1 and max(ms) - min(ms) > 0.3 * 63, 'starts %.0f..%.0f ms' % (min(ms), max(ms))
-    # Grains last 70 ms, 145 ms at noon, 300 ms, on average, and the half
-    # grains vary by up to a sixth of an octave either way.
-    for lag, want in ((0.0, 70), (0.5, 145), (1.0, 300)):
-        _, probed = run(prog, (1.0, 0.0, lag), [0.0] * 32768 * 6, probe=(ph,))
-        ss = starts(probed, 0)
-        lens = [(b - a) / 32.768 for a, b in zip(ss, ss[1:])]
-        mean = sum(lens) / len(lens)
-        assert abs(mean - want) < want * 0.12, 'grains %.0f ms at Time %.1f' % (mean, lag)
-        assert max(lens) / min(lens) > 1.12, 'grain lengths do not vary'
-    # Rate sets the odds that a grain plays: 1 in 4, 5 in 8 at noon, every grain.
-    for rate, lo, hi in ((0.0, 0.17, 0.33), (0.5, 0.53, 0.72), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 6, probe=(ph, ga))
-        ss = starts(probed, 0)
-        plays = sum(1 for i in ss if probed[i][1] < 0) / len(ss)
-        assert lo <= plays <= hi, '%.2f of grains play at Rate %.1f' % (plays, rate)
-    # Half the output runs backwards: every other grain.
-    assert 0.4 < falling(prog, (1.0, 0.0, 0.5)) < 0.65, 'the grains do not turn'
-    cents = wow_cents(prog, (1.0, 0.5, 0.5), u)
-    assert abs(cents - 5) < 0.5, 'wow %.1f cents' % cents
-
-    assert changed(prog, (1.0, 0.5, 0.5)) > 0.5, 'the rewind sounds like the input'
-    db = level_db(prog, (1.0, 0.5, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
 
 
 def check_shards(prog):
     ph, inc, off, on = REG0, REG0 + 1, REG0 + 3, REG0 + 5
-    for lag, want in ((0.0, 40), (0.5, 100), (1.0, 250)):
-        assert abs(grain_ms(prog, (0.5, 0.5, lag), inc) - want) < want * 0.03, 'fragment at Time %.1f' % lag
-    # Rate sets the odds that a fragment plays, and fragments start 50 ms to
+    for rate, want in ((0.0, 250), (0.5, 100), (1.0, 40)):
+        assert abs(grain_ms(prog, (rate, 0.5, 0.5), inc) - want) < want * 0.03, 'fragment at Rate %.1f' % rate
+    # Amount sets the odds that a fragment plays, and fragments start 50 ms to
     # 450 ms back.
-    for rate, lo, hi in ((0.0, 0.4, 0.6), (0.5, 0.65, 0.85), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 4, probe=(ph, on, off))
+    for amount, lo, hi in ((0.0, 0.4, 0.6), (0.5, 0.65, 0.85), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 4, probe=(ph, on, off))
         ss = starts(probed, 0)
         plays = sum(1 for i in ss if probed[i][1] > 0) / len(ss)
-        assert lo <= plays <= hi, '%.2f of fragments play at Rate %.1f' % (plays, rate)
+        assert lo <= plays <= hi, '%.2f of fragments play at Amount %.1f' % (plays, amount)
     ms = [probed[i][2] / ONE * 1000 for i in ss]
     assert 49 < min(ms) and max(ms) < 451 and max(ms) - min(ms) > 300, 'starts %.0f..%.0f ms' % (min(ms), max(ms))
-    # Amount sets the share played backwards, 3 in 8 to 3 in 4.
-    lo, hi = falling(prog, (1.0, 0.0, 0.5)), falling(prog, (1.0, 1.0, 0.5))
-    assert 0.2 < lo < 0.5, '%.2f reverses with no Amount' % lo
-    assert hi > 0.55, 'full Amount barely reverses'
+    # X sets the share played backwards, 3 in 8 to 3 in 4.
+    lo, hi = falling(prog, (0.5, 1.0, 0.0)), falling(prog, (0.5, 1.0, 1.0))
+    assert 0.2 < lo < 0.5, '%.2f reverses with no X' % lo
+    assert hi > 0.55, 'full X barely reverses'
 
     assert changed(prog, (0.5, 0.5, 0.5)) > 0.5, 'the fragments sound like the input'
     # Fragments reach 450 ms back, so measure once the buffer holds the signal.
-    db = level_db(prog, (1.0, 0.5, 0.5), n=65536)
+    db = level_db(prog, (0.5, 1.0, 0.5), n=65536)
     assert abs(db - TARGET_DB) < 1.0, 'level with every fragment playing is %.1f dB' % db
 
 
@@ -1010,92 +832,60 @@ def octave_db(prog, pots, f):
 
 def check_parting(prog):
     ph, dly, catch, kq = REG0, REG0 + 2, REG0 + 10, REG0 + 16
-    for lag, want in ((0.0, 100), (0.5, 253), (1.0, 640)):
-        _, probed = run(prog, (0.0, 0.5, lag), [0.0] * 16384, probe=(dly,))
-        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.02, 'echo at Time %.1f' % lag
+    for rate, want in ((1.0, 100), (0.5, 253), (0.0, 640)):
+        _, probed = run(prog, (rate, 0.5, 0.0), [0.0] * 16384, probe=(dly,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.02, 'echo at Rate %.1f' % rate
     # Amount squared sets the odds that a slice is caught, ticking as grain B
-    # starts. Rate squared times 1/2 sets the odds that the clock jumps as
+    # starts. X squared times 1/2 sets the odds that the clock jumps as
     # grain A starts, half up and half down.
-    _, probed = run(prog, (1.0, 0.5, 0.0), [0.0] * 32768 * 8, probe=(ph, catch, kq))
+    _, probed = run(prog, (1.0, 0.5, 1.0), [0.0] * 32768 * 8, probe=(ph, catch, kq))
     ticks = [i for i in range(1, len(probed)) if probed[i - 1][0] < ONE // 4 <= probed[i][0]]
     caught = sum(1 for i in ticks if probed[i][1] > 0) / len(ticks)
     assert 0.17 < caught < 0.33, '%.2f of slices caught at noon' % caught
     jumps = [probed[i][2] for i in starts(probed, 0)]
     ups, downs = sum(1 for k in jumps if k < 0), sum(1 for k in jumps if k > 0)
     assert 0.38 < (ups + downs) / len(jumps) < 0.62 and ups > 0.3 * (ups + downs) and downs > 0.3 * (ups + downs), '%d up, %d down of %d' % (ups, downs, len(jumps))
-    out, _ = run(prog, (1.0, 0.0, 0.5), guitarish(32768))
+    out, _ = run(prog, (0.5, 0.0, 1.0), guitarish(32768))
     assert max(abs(v) for v in out) < 1e-3, 'Amount at zero still catches'
     # The jumps are heard: an octave up and an octave down sit about 8 dB
-    # under the note at noon, and are gone with no Rate.
+    # under the note at noon, and are gone with no X.
     for f in (440, 110):
-        assert octave_db(prog, (0.0, 1.0, 0.5), f) < -25, 'octaves with no Rate'
+        assert octave_db(prog, (0.5, 1.0, 0.0), f) < -25, 'octaves with no X'
         db = octave_db(prog, (0.5, 1.0, 0.5), f)
         assert -12 < db < -4, '%d Hz at noon is %.1f dB under the note' % (f, -db)
 
-    db = level_db(prog, (0.0, 1.0, 0.5), n=65536)
+    db = level_db(prog, (0.5, 1.0, 0.0), n=65536)
     assert abs(db - TARGET_DB) < 1.0, 'level with every slice caught is %.1f dB' % db
-
-
-def check_pattern(prog):
-    ph, inc, step, off, stp, on = REG0, REG0 + 1, REG0 + 5, REG0 + 6, REG0 + 7, REG0 + 8
-    for lag, want in ((0.0, 50), (0.5, 112), (1.0, 244)):
-        assert abs(grain_ms(prog, (0.5, 0.5, lag), inc) - want) < want * 0.03, 'step at Time %.1f' % lag
-
-    def bars(pots, secs_):
-        _, probed = run(prog, pots, [0.0] * int(32768 * secs_), probe=(ph, off, stp, on))
-        ss = starts(probed, 0)
-        st = [(i, probed[i][1], probed[i][2], probed[i][3] > 0) for i in ss]
-        return [st[k:k + 8] for k in range(0, len(st) - 7, 8)]
-    sig = lambda bar: tuple(s[1:] for s in bar)
-    # With no Rate every bar repeats the same steps on the same samples.
-    bs = bars((0.0, 0.5, 0.3), 6)
-    assert len({sig(b) for b in bs}) == 1 and len({b[-1][0] - b[0][0] for b in bs}) == 1, 'the pattern does not repeat'
-    # Full Rate draws a new pattern every bar, and noon about 1 bar in 4.
-    bs = bars((1.0, 0.5, 0.3), 6)
-    assert len({sig(b) for b in bs}) == len(bs), 'full Rate repeats a bar'
-    bs = bars((0.5, 0.5, 0.0), 20)
-    new = sum(1 for a, b in zip(bs, bs[1:]) if sig(a) != sig(b)) / (len(bs) - 1)
-    assert 0.1 < new < 0.45, '%.2f of bars mutate at noon' % new
-    # Amount sets the share of steps that play.
-    bs = bars((1.0, 0.5, 0.0), 12)
-    plays = sum(s[3] for b in bs for s in b) / (8 * len(bs))
-    assert 0.38 < plays < 0.62, '%.2f of steps play at noon' % plays
-    out, _ = run(prog, (0.5, 0.0, 0.5), guitarish(32768))
-    assert max(abs(v) for v in out) < 1e-3, 'steps play with no Amount'
-
-    assert changed(prog, (0.5, 0.5, 0.5)) > 0.5, 'the pattern sounds like the input'
-    db = level_db(prog, (0.5, 1.0, 0.5), n=65536)
-    assert abs(db - TARGET_DB) < 1.0, 'level with every step playing is %.1f dB' % db
 
 
 def check_backwash(prog):
     ph, inc, offa, u = REG0, REG0 + 1, REG0 + 6, REG0 + 14
     ona, onb = REG0 + 8, REG0 + 9
-    for lag, want in ((0.0, 72), (0.5, 147), (1.0, 300)):
-        assert abs(grain_ms(prog, (1.0, 0.5, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
+    for rate, want in ((1.0, 72), (0.5, 147), (0.0, 300)):
+        assert abs(grain_ms(prog, (rate, 1.0, 0.5), inc) - want) < want * 0.03, 'grain at Rate %.1f' % rate
     # Grains start within 86 ms * (1 +- 0.4).
-    _, probed = run(prog, (1.0, 0.0, 0.0), [0.0] * 32768, probe=(ph, offa))
+    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768, probe=(ph, offa))
     ms = [probed[i][1] / ONE * 1000 for i in starts(probed, 0)]
     assert 0.6 * 86 - 1 < min(ms) and max(ms) < 1.4 * 86 + 1 and max(ms) - min(ms) > 35, 'starts %.0f..%.0f ms' % (min(ms), max(ms))
-    # Rate sets the odds that a grain plays: over half at zero, every grain
+    # Amount sets the odds that a grain plays: over half at zero, every grain
     # at full. Grain A starts when the phase wraps, grain B when it passes a quarter.
-    for rate, lo, hi in ((0.0, 0.45, 0.68), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 4, probe=(ph, ona, onb))
+    for amount, lo, hi in ((0.0, 0.45, 0.68), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 4, probe=(ph, ona, onb))
         on = [probed[i][1] > 0 for i in starts(probed, 0)]
         on += [probed[i][2] > 0 for i in range(1, len(probed)) if probed[i - 1][0] < ONE // 4 <= probed[i][0]]
-        assert lo <= sum(on) / len(on) <= hi, '%.2f of grains play at Rate %.0f' % (sum(on) / len(on), rate)
-    assert falling(prog, (1.0, 0.0, 0.5)) > 0.9, 'grains play forwards'
-    cents = wow_cents(prog, (1.0, 0.5, 0.5), u)
+        assert lo <= sum(on) / len(on) <= hi, '%.2f of grains play at Amount %.0f' % (sum(on) / len(on), amount)
+    assert falling(prog, (0.5, 1.0, 0.0)) > 0.9, 'grains play forwards'
+    cents = wow_cents(prog, (0.5, 1.0, 0.5), u)
     assert abs(cents - 4) < 0.5, 'wow %.1f cents' % cents
-    # A burst dies within a second with no Amount, and full Amount washes it on.
+    # A burst dies within a second with no X, and full X washes it on.
     x = guitarish(9830) + [0.0] * 32768 * 3
-    out, _ = run(prog, (1.0, 0.0, 0.5), x)
-    assert secs(out, 1.5) < 1e-3, 'no Amount still repeats'
-    out, _ = run(prog, (1.0, 1.0, 0.5), x)
-    assert secs(out, 1.5) > 0.05 * secs(out, 0.3), 'full Amount does not wash'
+    out, _ = run(prog, (0.5, 1.0, 0.0), x)
+    assert secs(out, 1.5) < 1e-3, 'no X still repeats'
+    out, _ = run(prog, (0.5, 1.0, 1.0), x)
+    assert secs(out, 1.5) > 0.05 * secs(out, 0.3), 'full X does not wash'
 
-    assert changed(prog, (1.0, 0.5, 0.5)) > 0.5, 'the cloud sounds like the input'
-    db = level_db(prog, (1.0, 0.5, 0.5), n=65536)
+    assert changed(prog, (0.5, 1.0, 0.5)) > 0.5, 'the cloud sounds like the input'
+    db = level_db(prog, (0.5, 1.0, 0.5), n=65536)
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
 
 
@@ -1128,9 +918,9 @@ def check_tide(prog):
 
 def check_catch(prog):
     ph, dly, catch = REG0, REG0 + 2, REG0 + 12
-    for lag, want in ((0.0, 100), (0.5, 253), (1.0, 640)):
-        _, probed = run(prog, (0.5, 0.0, lag), [0.0] * 16384, probe=(dly,))
-        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.02, 'echo at Time %.1f' % lag
+    for rate, want in ((1.0, 100), (0.5, 253), (0.0, 637)):
+        _, probed = run(prog, (rate, 0.5, 0.0), [0.0] * 16384, probe=(dly,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.02, 'echo at Rate %.1f' % rate
 
     def caught(pots, x):
         """The times, in seconds, of the slice ticks that catch."""
@@ -1141,30 +931,30 @@ def check_catch(prog):
     plucks = []
     for f in (196, 247, 294, 220, 262, 330):
         plucks += pluck(f, 32768, amp=0.1)
-    for lag, slice_ in ((0.0, 0.05), (1.0, 0.32)):
-        ts = caught((0.5, 0.0, lag), plucks)
+    for rate, slice_ in ((1.0, 0.05), (0.0, 0.32)):
+        ts = caught((rate, 0.5, 0.0), plucks)
         assert len(ts) == 6 and all(0 < t - k < slice_ + 0.03 for k, t in enumerate(ts)), 'catches at %s' % ['%.2f' % t for t in ts]
     # A steady tone is caught once, at its start. Noise at -70 dB never is.
-    assert len(caught((1.0, 0.0, 0.5), sine(330, 0.2, 32768 * 3))) == 1, 'a steady tone is caught again'
-    assert not caught((1.0, 0.0, 0.5), [v * 0.0015 for v in guitarish(32768 * 2)]), 'noise is caught'
-    # Rate sets how sharply a note must start. A held tone re-picked 3 dB
-    # louder is caught every time at full Rate, and only at its start at 7:00.
+    assert len(caught((0.5, 1.0, 0.0), sine(330, 0.2, 32768 * 3))) == 1, 'a steady tone is caught again'
+    assert not caught((0.5, 1.0, 0.0), [v * 0.0015 for v in guitarish(32768 * 2)]), 'noise is caught'
+    # Amount sets how sharply a note must start. A held tone re-picked 3 dB
+    # louder is caught every time at full Amount, and only at its start at 7:00.
     x = []
     for _ in range(4):
         x += [0.1 * (1 + 0.41 * math.exp(-i / 3277)) * math.sin(2 * math.pi * 330 * i / 32768) for i in range(24576)]
-    assert len(caught((0.0, 0.0, 0.5), x)) == 1, 're-picks are caught at 7:00'
-    assert len(caught((1.0, 0.0, 0.5), x)) == 4, 're-picks are missed at full Rate'
-    # With a 640 ms echo, a caught burst plays once with no Amount. Full Amount
-    # still repeats it 2 s later.
+    assert len(caught((0.5, 0.0, 0.0), x)) == 1, 're-picks are caught at 7:00'
+    assert len(caught((0.5, 1.0, 0.0), x)) == 4, 're-picks are missed at full Amount'
+    # With a 637 ms echo, a caught burst plays once with no X. Full X still
+    # repeats it 2 s later.
     x = guitarish(16384) + [0.0] * 32768 * 3
-    out, _ = run(prog, (0.5, 0.0, 1.0), x)
-    assert secs(out, 1.5) < 1e-3, 'no Amount still repeats'
-    out, _ = run(prog, (0.5, 1.0, 1.0), x)
-    assert secs(out, 2.5) > 0.1 * secs(out, 0.75), 'full Amount does not repeat'
+    out, _ = run(prog, (0.0, 0.5, 0.0), x)
+    assert secs(out, 1.5) < 1e-3, 'no X still repeats'
+    out, _ = run(prog, (0.0, 0.5, 1.0), x)
+    assert secs(out, 2.5) > 0.1 * secs(out, 0.75), 'full X does not repeat'
 
 
 def check_duck(prog, gain):
-    """The duck that Undertow and Ebb share, with every grain playing and Time and Amount at noon."""
+    """Undertow's duck, with every grain playing and Rate and X at noon."""
     # A held tone, re-picked louder at 3 s. The output sinks by the jump: a
     # level that wavers 3 dB does not move it, a re-pick 6 dB louder sinks it
     # partway, and one 12 dB louder sinks it 20 dB.
@@ -1173,14 +963,14 @@ def check_duck(prog, gain):
         return sine(330, 0.1, 32768 * 3) + [0.1 * (1 + k * math.exp(-i / 3277)) * math.sin(2 * math.pi * 330 * i / 32768) for i in range(32768 * 3)]
     waver = [0.1 * 10 ** (1.5 * math.sin(2 * math.pi * 2 * i / 32768) / 20) * math.sin(2 * math.pi * 330 * i / 32768) for i in range(32768 * 4)]
     for name, x, lo, hi in (('a 3 dB waver', waver, 0.95, 1.0), ('a 6 dB re-pick', repick(6), 0.3, 0.7), ('a 12 dB re-pick', repick(12), 0.0, 0.12)):
-        _, probed = run(prog, (1.0, 0.5, 0.5), x, probe=(gain,))
+        _, probed = run(prog, (0.5, 1.0, 0.5), x, probe=(gain,))
         g = min(p[0] for p in probed[65536:]) / ONE
         assert lo < g <= hi, '%s leaves the gain at %.2f' % (name, g)
     # The 12 dB re-pick keeps the output down for the 445 ms hold, and it
     # comes back while the note rings. The gain shows it, because grains
     # that reach a short way back replay the louder re-pick at once.
     x = repick(12)
-    _, probed = run(prog, (1.0, 0.5, 0.5), x, probe=(gain,))
+    _, probed = run(prog, (0.5, 1.0, 0.5), x, probe=(gain,))
     def g(t):
         return probed[int(t * 32768)][0] / ONE
     assert g(3.1) < 0.3, 'a new note does not duck'
@@ -1188,7 +978,7 @@ def check_duck(prog, gain):
     assert g(3.445 + 0.6) > 0.9, 'not back after the hold'
     # Noise trips the duck now and then, so measure the level where it is up.
     x = guitarish(65536)
-    out, probed = run(prog, (1.0, 0.5, 0.5), x, probe=(gain,))
+    out, probed = run(prog, (0.5, 1.0, 0.5), x, probe=(gain,))
     up = [i for i in range(32768, 65536) if probed[i][0] > 0.99 * ONE]
     db = 20 * math.log10(rms([out[i] for i in up]) / rms([x[i] for i in up]))
     assert len(up) > 8192 and abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
@@ -1196,224 +986,57 @@ def check_duck(prog, gain):
 
 def check_undertow(prog):
     ph, inc, offa, offb, gain = REG0, REG0 + 1, REG0 + 6, REG0 + 7, REG0 + 14
-    for lag, want in ((0.0, 72), (0.5, 147), (1.0, 300)):
-        assert abs(grain_ms(prog, (1.0, 0.5, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
-    _, probed = run(prog, (1.0, 0.0, 0.0), [0.0] * 32768, probe=(ph, offa))
+    for rate, want in ((1.0, 72), (0.5, 147), (0.0, 300)):
+        assert abs(grain_ms(prog, (rate, 1.0, 0.5), inc) - want) < want * 0.03, 'grain at Rate %.1f' % rate
+    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768, probe=(ph, offa))
     ms = [probed[i][1] / ONE * 1000 for i in starts(probed, 0)]
     assert 149 < min(ms) and max(ms) < 351 and max(ms) - min(ms) > 100, 'starts %.0f..%.0f ms' % (min(ms), max(ms))
-    # Rate sets the odds that each grain plays, from over half to every grain.
-    for rate, lo, hi in ((0.0, 0.45, 0.68), (0.5, 0.68, 0.88), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 6, probe=(ph, offa, offb))
+    # Amount sets the odds that each grain plays, from over half to every grain.
+    for amount, lo, hi in ((0.0, 0.45, 0.68), (0.5, 0.68, 0.88), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 6, probe=(ph, offa, offb))
         sa = starts(probed, 0)
         sb = [i for i in range(1, len(probed)) if probed[i - 1][0] < ONE // 4 <= probed[i][0]]
         for name, ss, col in (('A', sa, 1), ('B', sb, 2)):
             plays = sum(1 for i in ss if probed[i][col] > 0) / len(ss)
-            assert lo <= plays <= hi, '%.2f of grains %s play at Rate %.1f' % (plays, name, rate)
-    assert falling(prog, (1.0, 0.0, 0.5)) > 0.9, 'grains play forwards'
+            assert lo <= plays <= hi, '%.2f of grains %s play at Amount %.1f' % (plays, name, amount)
+    assert falling(prog, (0.5, 1.0, 0.0)) > 0.9, 'grains play forwards'
     check_duck(prog, gain)
-
-
-def check_brake(prog):
-    inc, on, d = REG0 + 1, REG0 + 3, REG0 + 5
-    for lag, want in ((0.0, 100), (0.5, 316), (1.0, 1000)):
-        assert abs(grain_ms(prog, (0.0, 0.0, lag), inc) - want) < want * 0.03, 'slot at Time %.1f' % lag
-    # No Rate never brakes. Full Rate brakes half the slots that may brake,
-    # and a brake never follows a brake.
-    _, probed = run(prog, (0.0, 1.0, 0.0), [0.0] * 32768, probe=(on,))
-    assert not any(p[0] for p in probed), 'brakes with no Rate'
-    _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768 * 8, probe=(on, REG0))
-    wraps = [i for i in range(1, len(probed)) if probed[i][1] < probed[i - 1][1]]
-    free = [i for i in wraps if not probed[i - 1][0]]
-    braked = [i for i in free if probed[i][0]]
-    assert not any(probed[i - 1][0] and probed[i][0] for i in wraps), 'a brake follows a brake'
-    assert 0.35 < len(braked) / len(free) < 0.65, '%d of %d slots brake' % (len(braked), len(free))
-    # At full Amount the head trails half the slot by the end, the pitch falls
-    # from 1 kHz, the level falls with it, and nothing jumps at either end.
-    x = sine(1000, 0.3, 32768 * 3)
-    out, probed = run(prog, (1.0, 1.0, 0.5), x, probe=(on, d))
-    ons = [p[0] for p in probed]
-    starts = [i for i in range(1, len(ons)) if ons[i] and not ons[i - 1]]
-    ends = [i for i in range(1, len(ons)) if ons[i - 1] and not ons[i]]
-    assert ends and starts[0] < ends[0], 'no brake'
-    s0, e0 = starts[0], ends[0]
-    tenth = (e0 - s0) // 10
-    assert abs(probed[e0 - 1][1] / ONE - 0.158) < 0.005, 'trails %.0f ms at the end' % (probed[e0 - 1][1] / ONE * 1000)
-    assert zc_hz(out[s0:s0 + tenth]) > 900 and zc_hz(out[e0 - tenth:e0]) < 300, 'the pitch does not fall'
-    assert rms(out[e0 - tenth:e0]) < 0.2 * rms(out[s0 - tenth:s0]), 'the level does not fall'
-    jump = max(abs(a - b) for a, b in zip(out, out[1:]))
-    assert jump < 1.05 * 0.3 * 1.122 * 2 * math.pi * 1000 / 32768, 'jumps %.3f' % jump
-    # Half Amount ends at half speed, an octave down.
-    out, probed = run(prog, (1.0, 0.5, 1.0), sine(1000, 0.3, 32768 * 4), probe=(on,))
-    ons = [p[0] for p in probed]
-    e0 = next(i for i in range(1, len(ons)) if ons[i - 1] and not ons[i])
-    assert 450 < zc_hz(out[e0 - 3277:e0]) < 580, 'half Amount ends at %.0f Hz' % zc_hz(out[e0 - 3277:e0])
-    db = level_db(prog, (0.0, 0.5, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level between brakes is %.1f dB' % db
-
-
-def check_melt(prog):
-    pos, clean = REG0 + 5, REG0 + 16
-    n = 32768
-    # Amount swings the read 224 * (1 +- 0.729) samples, and none at zero.
-    for depth, lo, hi in ((1.0, 60.7, 387.3), (0.0, 224, 224)):
-        _, probed = run(prog, (1.0, depth, 0.5), [0.0] * 16000, probe=(pos,))
-        ps = [p[0] / 256 for p in probed[8000:]]
-        assert abs(min(ps) - lo) < 2 and abs(max(ps) - hi) < 2, 'read %.1f..%.1f at Amount %.1f' % (min(ps), max(ps), depth)
-    # A note starts dry. It is half melted the time Time sets after its
-    # attack settles, which takes about 0.1 s.
-    x = [0.0] * 3277 + sine(330, 0.1, n * 5)
-    for lag, half in ((0.0, 0.25), (0.5, 1.0), (1.0, 4.0)):
-        out, probed = run(prog, (0.5, 1.0, lag), x, probe=(clean,))
-        c = [p[0] / ONE for p in probed]
-        assert c[3277 + 1638] > 0.97, 'not dry 50 ms after the note starts'
-        err = max(abs(out[i] - 1.122 * x[i]) for i in range(3277 + 1638, 3277 + 3277))
-        assert err < 0.01, 'off the dry signal by %.3f' % err
-        got = (next(i for i in range(3277 + 3277, len(c)) if c[i] < 0.5) - 3277) / n - 0.1
-        assert abs(got - half) < 0.1 * half + 0.03, 'half melted after %.2f s at Time %.1f' % (got, lag)
-    # A note 12 dB louder un-melts it within 60 ms. A level that wavers 3 dB
-    # does not.
-    x = [0.0] * 3277 + sine(330, 0.05, n * 2) + sine(330, 0.2, n // 2)
-    _, probed = run(prog, (0.5, 1.0, 0.0), x, probe=(clean,))
-    assert probed[3277 + 2 * n - 10][0] / ONE < 0.05 and probed[3277 + 2 * n + 1966][0] / ONE > 0.9, 'a new note does not un-melt'
-    waver = [0.1 * 10 ** (1.5 * math.sin(2 * math.pi * 2 * i / 32768) / 20) * math.sin(2 * math.pi * 330 * i / 32768) for i in range(n * 2)]
-    _, probed = run(prog, (0.5, 1.0, 0.0), [0.0] * 3277 + sine(330, 0.1, n * 2) + waver, probe=(clean,))
-    assert max(p[0] for p in probed[3277 + 2 * n + 1000:]) / ONE < 0.05, 'a waver un-melts it'
-    db = level_db(prog, (0.5, 0.5, 0.5))
-    assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
-
-
-def check_ebb(prog):
-    ph, offa, offb, gain, ga = REG0, REG0 + 6, REG0 + 7, REG0 + 17, REG0 + 19
-    # Forward grains start 63 ms * (1 +- 0.3) back.
-    _, probed = run(prog, (1.0, 0.0, 0.0), [0.0] * 32768, probe=(ph, offa))
-    ms = [probed[i][1] / ONE * 1000 for i in starts(probed, 0)]
-    assert 43 < min(ms) and max(ms) < 83 and max(ms) - min(ms) > 19, 'starts %.0f..%.0f ms' % (min(ms), max(ms))
-    # Grains last 70 ms, 145 ms at noon, 300 ms, on average, and the half
-    # grains vary by up to a sixth of an octave either way.
-    for lag, want in ((1.0, 300), (0.5, 145), (0.0, 70)):
-        _, probed = run(prog, (1.0, 0.0, lag), [0.0] * 32768 * 6, probe=(ph,))
-        ss = starts(probed, 0)
-        lens = [(b - a) / 32.768 for a, b in zip(ss, ss[1:])]
-        mean = sum(lens) / len(lens)
-        assert abs(mean - want) < want * 0.12, 'grains %.0f ms at Time %.1f' % (mean, lag)
-        assert max(lens) / min(lens) > 1.12, 'grain lengths do not vary'
-    # Rate sets the odds that each grain plays, from 1 in 4 to every grain.
-    for rate, lo, hi in ((0.0, 0.15, 0.35), (0.5, 0.52, 0.73), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 6, probe=(ph, ga, offb))
-        sa = starts(probed, 0)
-        # B starts where A has got to, so count the B starts after A's first.
-        sb = [i for i in range(sa[0], len(probed)) if probed[i - 1][0] < ONE // 4 <= probed[i][0]]
-        for name, ss, col in (('A', sa, 1), ('B', sb, 2)):
-            plays = sum(1 for i in ss if probed[i][col]) / len(ss)
-            assert lo <= plays <= hi, '%.2f of grains %s play at Rate %.1f' % (plays, name, rate)
-    # Half the output runs backwards: every other grain.
-    assert 0.4 < falling(prog, (1.0, 0.0, 0.5)) < 0.65, 'the grains do not turn'
-    assert changed(prog, (1.0, 0.5, 0.5)) > 0.5, 'the grains sound like the input'
-    check_duck(prog, gain)
-
-
-def check_scramble(prog):
-    ph, inc, off = REG0, REG0 + 1, REG0 + 3
-    for rate, want in ((0.0, 1.0), (0.5, 3.46), (1.0, 12.0)):
-        f = 1000 / grain_ms(prog, (rate, 0.5, 0.5), inc)
-        assert abs(f - want) < want * 0.03, 'tremolo at Rate %.1f is %.2f Hz' % (rate, f)
-    # Amount sets the odds that a pulse comes from the past, and Time sets how
-    # far back it can reach.
-    for amount, lag, lo, hi, far in ((0.0, 0.5, 0.0, 0.0, 0), (0.5, 0.0, 0.35, 0.65, 150),
-                                     (0.5, 1.0, 0.35, 0.65, 950), (1.0, 0.5, 1.0, 1.0, 350)):
-        _, probed = run(prog, (1.0, amount, lag), [0.0] * 32768 * 6, probe=(ph, off))
-        ms = [probed[i][1] / ONE * 1000 for i in starts(probed, 0)]
-        past = [m for m in ms if m > 1]
-        assert lo <= len(past) / len(ms) <= hi, '%.2f of pulses from the past at Amount %.1f' % (len(past) / len(ms), amount)
-        if past:
-            assert 49 < min(past) and 0.75 * far < max(past) < far + 1, 'reach %.0f..%.0f ms at Time %.1f' % (min(past), max(past), lag)
-    # With no Amount, it is a full-depth tremolo of the present that peaks at
-    # the dry level plus 1 dB.
-    env = envelope(prog, (0.5, 0.0, 0.5), 330)
-    assert min(env[20:]) < 0.05 and abs(max(env) - 0.4 * 1.122) < 0.01, 'depth %.2f..%.2f' % (min(env[20:]), max(env))
-    x = guitarish(32768)
-    for amount in (0.0, 1.0):
-        out, probed = run(prog, (0.5, amount, 0.5), x, probe=(ph,))
-        want = [1.122 * (1 - abs(4 * p[0] / ONE - 1)) * xp for p, xp in zip(probed[1:], x)]
-        err = rms([o - w for o, w in zip(out[1:], want)]) / rms(want)
-        assert (err < 0.01) if amount == 0 else (err > 0.5), 'pulses %s the present at Amount %.1f' % ('miss' if amount == 0 else 'follow', amount)
 
 
 def check_splinter(prog):
     ph, inc, off, stp, on = REG0, REG0 + 1, REG0 + 3, REG0 + 4, REG0 + 5
-    for lag, want in ((0.0, 40), (0.5, 100), (1.0, 250)):
-        assert abs(grain_ms(prog, (0.5, 0.5, lag), inc) - want) < want * 0.03, 'fragment at Time %.1f' % lag
-    # Rate sets the odds that a fragment plays, from 1 in 4. Amount sets the
+    for rate, want in ((0.0, 250), (0.5, 100), (1.0, 40)):
+        assert abs(grain_ms(prog, (rate, 0.5, 0.5), inc) - want) < want * 0.03, 'fragment at Rate %.1f' % rate
+    # Amount sets the odds that a fragment plays, from 1 in 4. X sets the
     # odds that it is bent, up to 3 in 4: half of those play backwards, a
     # quarter an octave up and a quarter an octave down.
-    for rate, amount, plo, phi, blo, bhi in ((0.0, 0.0, 0.15, 0.35, 0.0, 0.0), (0.5, 0.5, 0.52, 0.73, 0.27, 0.48), (1.0, 1.0, 1.0, 1.0, 0.65, 0.85)):
-        _, probed = run(prog, (rate, amount, 0.0), [0.0] * 32768 * 6, probe=(ph, on, stp))
+    for amount, bend, plo, phi, blo, bhi in ((0.0, 0.0, 0.15, 0.35, 0.0, 0.0), (0.5, 0.5, 0.52, 0.73, 0.27, 0.48), (1.0, 1.0, 1.0, 1.0, 0.65, 0.85)):
+        _, probed = run(prog, (1.0, amount, bend), [0.0] * 32768 * 6, probe=(ph, on, stp))
         ss = starts(probed, 0)
         plays = sum(1 for i in ss if probed[i][1] > 0) / len(ss)
-        assert plo <= plays <= phi, '%.2f of fragments play at Rate %.1f' % (plays, rate)
+        assert plo <= plays <= phi, '%.2f of fragments play at Amount %.1f' % (plays, amount)
         kinds = [probed[i][2] for i in ss]
         bent = [k for k in kinds if k]
-        assert blo <= len(bent) / len(kinds) <= bhi, '%.2f of fragments bent at Amount %.1f' % (len(bent) / len(kinds), amount)
-        if amount == 1.0:
+        assert blo <= len(bent) / len(kinds) <= bhi, '%.2f of fragments bent at X %.1f' % (len(bent) / len(kinds), bend)
+        if bend == 1.0:
             back, up, down = bent.count(0x200), sum(1 for k in bent if k < 0), bent.count(0x80)
             assert back + up + down == len(bent) and 0.35 < back / len(bent) < 0.65 and up > 0.15 * len(bent) and down > 0.15 * len(bent), '%d back, %d up, %d down' % (back, up, down)
     # Every read stays between 50 ms back and 450 ms plus two fragments back,
     # so an octave-up fragment never reaches the write point.
-    _, probed = run(prog, (1.0, 1.0, 1.0), [0.0] * 32768 * 6, probe=(ph, off))
+    _, probed = run(prog, (0.0, 1.0, 1.0), [0.0] * 32768 * 6, probe=(ph, off))
     ms = [p[1] / ONE * 1000 for p in probed[starts(probed, 0)[0]:]]
     assert 49 < min(ms) and max(ms) < 951, 'reads %.0f..%.0f ms back' % (min(ms), max(ms))
-    # The bends are heard: octaves sit about 5 dB under the note at full
-    # Amount, and nothing runs backwards or shifts with no Amount.
+    # The bends are heard: octaves sit about 5 dB under the note at full X,
+    # and nothing runs backwards or shifts with no X.
     for f in (440, 110):
-        assert octave_db(prog, (1.0, 0.0, 0.5), f) < -25, 'octaves with no Amount'
-        assert octave_db(prog, (1.0, 1.0, 0.5), f) > -9, 'octaves at full Amount are faint'
-    assert falling(prog, (1.0, 0.0, 0.5)) < 0.05, 'fragments reverse with no Amount'
-    assert falling(prog, (1.0, 1.0, 0.5)) > 0.2, 'full Amount barely reverses'
+        assert octave_db(prog, (0.5, 1.0, 0.0), f) < -25, 'octaves with no X'
+        assert octave_db(prog, (0.5, 1.0, 1.0), f) > -9, 'octaves at full X are faint'
+    assert falling(prog, (0.5, 1.0, 0.0)) < 0.05, 'fragments reverse with no X'
+    assert falling(prog, (0.5, 1.0, 1.0)) > 0.2, 'full X barely reverses'
 
     assert changed(prog, (0.5, 0.5, 0.5)) > 0.5, 'the fragments sound like the input'
-    db = level_db(prog, (1.0, 0.5, 0.5), n=65536)
+    db = level_db(prog, (0.5, 1.0, 0.5), n=65536)
     assert abs(db - TARGET_DB) < 1.0, 'level with every fragment playing is %.1f dB' % db
-
-
-def check_stutter(prog):
-    ph, inc, off, reach = REG0, REG0 + 1, REG0 + 3, REG0 + 4
-    for rate, want in ((0.0, 1.0), (0.5, 3.46), (1.0, 12.0)):
-        f = 1000 / grain_ms(prog, (rate, 0.5, 0.5), inc)
-        assert abs(f - want) < want * 0.03, 'tremolo at Rate %.1f is %.2f Hz' % (rate, f)
-    # Time sets the echo time, 50 ms plus the reach.
-    for lag, want in ((0.0, 150), (0.5, 350), (1.0, 950)):
-        _, probed = run(prog, (0.5, 0.5, lag), [0.0] * 16384, probe=(reach,))
-        ms = 50 + probed[-1][0] / ONE * 1000
-        assert abs(ms - want) < want * 0.03, 'echo at Time %.1f is %.0f ms' % (lag, ms)
-    # Amount sets the odds that a pulse comes from the past, which reaches
-    # from 50 ms back to the echo time.
-    for amount, lag, lo, hi, far in ((0.0, 0.5, 0.0, 0.0, 0), (0.5, 0.0, 0.35, 0.65, 150),
-                                     (0.5, 1.0, 0.35, 0.65, 950), (1.0, 0.5, 1.0, 1.0, 350)):
-        _, probed = run(prog, (1.0, amount, lag), [0.0] * 32768 * 6, probe=(ph, off))
-        ms = [probed[i][1] / ONE * 1000 for i in starts(probed, 0)]
-        past = [m for m in ms if m > 1]
-        assert lo <= len(past) / len(ms) <= hi, '%.2f of pulses from the past at Amount %.1f' % (len(past) / len(ms), amount)
-        if past:
-            assert 49 < min(past) and 0.75 * far < max(past) < far + 1, 'reach %.0f..%.0f ms at Time %.1f' % (min(past), max(past), lag)
-    # With no Amount, it is a full-depth tremolo of the present that peaks at
-    # the dry level plus 1 dB, with no repeats.
-    env = envelope(prog, (0.5, 0.0, 0.5), 330)
-    assert min(env[20:]) < 0.05 and abs(max(env) - 0.4 * 1.122) < 0.01, 'depth %.2f..%.2f' % (min(env[20:]), max(env))
-    x = guitarish(32768)
-    out, probed = run(prog, (0.5, 0.0, 0.5), x, probe=(ph,))
-    want = [1.122 * (1 - abs(4 * p[0] / ONE - 1)) * xp for p, xp in zip(probed[1:], x)]
-    err = rms([o - w for o, w in zip(out[1:], want)]) / rms(want)
-    assert err < 0.01, 'pulses miss the present with no Amount'
-    # A second of playing, then silence. With full Amount the pulses keep
-    # chopping repeats that fade over seconds. With none, they stop.
-    x = guitarish(32768) + [0.0] * (32768 * 4)
-    for amount in (0.0, 1.0):
-        out, _ = run(prog, (0.5, amount, 0.5), x)
-        playing, after, later = rms(out[8000:32768]), rms(out[49152:81920]), rms(out[131072:])
-        if amount == 0.0:
-            assert after < 1e-3, 'repeats with no Amount'
-        else:
-            assert after > 0.15 * playing and later < 0.5 * after, 'repeats at %.2f and %.2f of the playing level' % (after / playing, later / playing)
 
 
 def phrase():
@@ -1436,26 +1059,28 @@ def on_picks(ts, late=0.03):
 
 
 def check_cloud(prog):
-    ph, inc, ona = REG0, REG0 + 1, REG0 + 14
-    for lag, want in ((0.0, 50), (0.5, 112), (1.0, 250)):
-        assert abs(grain_ms(prog, (0.5, 0.5, lag), inc) - want) < want * 0.03, 'grain at Time %.1f' % lag
-    # Rate sets the odds that a grain plays, 1 in 10 to every grain.
-    for rate, lo, hi in ((0.0, 0.03, 0.2), (0.5, 0.45, 0.65), (1.0, 1.0, 1.0)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 4, probe=(ph, ona))
-        ss = starts(probed, 0)
-        plays = sum(1 for i in ss if probed[i][1] < 0) / len(ss)
-        assert lo <= plays <= hi, '%.2f of grains play at Rate %.1f' % (plays, rate)
-    # Amount sets the speeds: all x1 at zero, three grains in four at another
+    ph, inc, ona, onb = REG0, REG0 + 1, REG0 + 14, REG0 + 17
+    for rate, want in ((1.0, 50), (0.5, 112), (0.0, 250)):
+        assert abs(grain_ms(prog, (rate, 0.5, 0.5), inc) - want) < want * 0.03, 'grain at Rate %.1f' % rate
+    # Amount sets the odds that a grain plays, 1 in 10 to every grain. Grain A
+    # starts when the phase wraps, grain B when it passes a quarter.
+    for amount, lo, hi in ((0.0, 0.03, 0.2), (0.5, 0.45, 0.65), (1.0, 1.0, 1.0)):
+        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 4, probe=(ph, ona, onb))
+        on = [probed[i][1] < 0 for i in starts(probed, 0)]
+        on += [probed[i][2] < 0 for i in range(1, len(probed)) if probed[i - 1][0] < ONE // 4 <= probed[i][0]]
+        plays = sum(on) / len(on)
+        assert lo <= plays <= hi, '%.2f of grains play at Amount %.1f' % (plays, amount)
+    # X sets the speeds: all x1 at zero, three grains in four at another
     # speed at noon, all x2 at full. The feedback smears a sawtooth, so the
     # check reads grain A's step instead of the output.
-    for amount, x1, x2 in ((0.0, 1.0, 0.0), (0.5, 0.25, 0.25), (1.0, 0.0, 1.0)):
-        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 4, probe=(ph, REG0 + 13))
+    for x, x1, x2 in ((0.0, 1.0, 0.0), (0.5, 0.25, 0.25), (1.0, 0.0, 1.0)):
+        _, probed = run(prog, (1.0, 1.0, x), [0.0] * 32768 * 4, probe=(ph, REG0 + 13))
         steps = [probed[i + 1][1] for i in starts(probed, 0)]
         share1 = steps.count(0) / len(steps)
         share2 = steps.count(-256) / len(steps)
-        assert abs(share1 - x1) < 0.12 and abs(share2 - x2) < 0.12, 'x1 %.2f, x2 %.2f at Amount %.1f' % (share1, share2, amount)
+        assert abs(share1 - x1) < 0.12 and abs(share2 - x2) < 0.12, 'x1 %.2f, x2 %.2f at X %.1f' % (share1, share2, x)
     assert changed(prog, (0.5, 0.5, 0.5)) > 0.5, 'the cloud sounds like the input'
-    db = level_db(prog, (1.0, 0.0, 0.5), n=65536)
+    db = level_db(prog, (0.5, 1.0, 0.0), n=65536)
     assert abs(db - TARGET_DB) < 1.5, 'level with every grain playing is %.1f dB' % db
 
 
@@ -1463,50 +1088,50 @@ def check_notestutter(prog):
     capf, sl, g, rg = REG0 + 7, REG0 + 8, REG0 + 10, REG0 + 11
     x = phrase()
     # With the shortest slice every pick of the phrase is caught once, on time.
-    _, probed = run(prog, (0.0, 0.5, 0.0), x, probe=(capf,))
+    _, probed = run(prog, (1.0, 0.5, 0.0), x, probe=(capf,))
     ts = rises(probed)
     assert on_picks(ts), 'catches at %s' % ['%.2f' % t for t in ts]
-    # Time sets the slice, 40 ms to 400 ms.
-    for lag, want in ((0.0, 40), (0.5, 126), (1.0, 400)):
-        _, probed = run(prog, (0.0, 0.5, lag), x[:8192], probe=(sl,))
-        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Time %.1f' % lag
+    # Rate sets the slice, 400 ms to 40 ms.
+    for rate, want in ((0.0, 400), (0.5, 126), (1.0, 40)):
+        _, probed = run(prog, (rate, 0.5, 0.0), x[:8192], probe=(sl,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Rate %.1f' % rate
     # Amount sets the repeats: they die out at noon and go on at full Amount.
     for amount, alive in ((0.5, False), (1.0, True)):
-        out, _ = run(prog, (0.0, amount, 0.5), x + [0.0] * 32768 * 2)
+        out, _ = run(prog, (0.5, amount, 0.0), x + [0.0] * 32768 * 2)
         assert (secs(out, 9.5) > 1e-3) == alive, 'repeats at Amount %.1f' % amount
-    # Rate sets the errors: no dropouts at zero, some at full.
-    for rate, lo, hi in ((0.0, 0, 0), (1.0, 3, 1000)):
-        _, probed = run(prog, (rate, 0.75, 0.0), x, probe=(g, rg))
+    # X sets the errors: no dropouts at zero, some at full.
+    for err, lo, hi in ((0.0, 0, 0), (1.0, 3, 1000)):
+        _, probed = run(prog, (1.0, 0.75, err), x, probe=(g, rg))
         drops = sum(1 for i in range(1, len(probed)) if probed[i][1] == 0 < probed[i][0] and probed[i - 1][1] > 0)
-        assert lo <= drops <= hi, '%d dropouts at Rate %.1f' % (drops, rate)
+        assert lo <= drops <= hi, '%d dropouts at X %.1f' % (drops, err)
 
 
 def check_strum(prog):
     capf, pp, gate, gain = REG0 + 7, REG0 + 11, REG0 + 16, REG0 + 14
     x = phrase()
-    _, probed = run(prog, (1.0, 0.5, 0.5), x, probe=(capf,))
+    _, probed = run(prog, (0.5, 1.0, 0.5), x, probe=(capf,))
     ts = rises(probed)
     assert on_picks(ts), 'catches at %s' % ['%.2f' % t for t in ts]
-    # Time sets the tick, 60 ms to 200 ms.
-    for lag, want in ((0.0, 60), (0.5, 110), (1.0, 200)):
-        _, probed = run(prog, (1.0, 0.5, lag), [0.0] * 4, probe=(pp,))
-        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.03, 'tick at Time %.1f' % lag
-    # Amount sets how long the chain lasts: it dies out at noon and holds at full.
-    for amount, alive in ((0.5, False), (1.0, True)):
-        out, _ = run(prog, (1.0, amount, 0.5), x + [0.0] * 32768 * 2)
-        assert (secs(out, 9.5) > 1e-3) == alive, 'chain at Amount %.1f' % amount
-    # Rate sets the ticks that play, 1 in 2 to all of them.
-    for rate, lo, hi in ((1.0, 0.0, 0.0), (0.0, 0.4, 0.6)):
-        _, probed = run(prog, (rate, 1.0, 0.0), [0.0] * 32768 * 3, probe=(gate,))
+    # Rate sets the tick, 200 ms to 60 ms.
+    for rate, want in ((0.0, 200), (0.5, 110), (1.0, 60)):
+        _, probed = run(prog, (rate, 1.0, 0.5), [0.0] * 4, probe=(pp,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.03, 'tick at Rate %.1f' % rate
+    # X sets how long the chain lasts: it dies out at noon and holds at full.
+    for chain, alive in ((0.5, False), (1.0, True)):
+        out, _ = run(prog, (0.5, 1.0, chain), x + [0.0] * 32768 * 2)
+        assert (secs(out, 9.5) > 1e-3) == alive, 'chain at X %.1f' % chain
+    # Amount sets the ticks that play, 1 in 2 to all of them.
+    for amount, lo, hi in ((1.0, 0.0, 0.0), (0.0, 0.4, 0.6)):
+        _, probed = run(prog, (1.0, amount, 1.0), [0.0] * 32768 * 3, probe=(gate,))
         quiet = sum(1 for p in probed if p[0] < ONE // 2) / len(probed)
-        assert lo <= quiet <= hi, '%.2f of the time rests at Rate %.1f' % (quiet, rate)
+        assert lo <= quiet <= hi, '%.2f of the time rests at Amount %.1f' % (quiet, amount)
 
 
 def check_roll(prog):
     L, rf, ls = REG0 + 1, REG0 + 3, REG0 + 6
-    for lag, want in ((0.0, 80), (0.5, 190), (1.0, 450)):
-        _, probed = run(prog, (0.5, 0.5, lag), [0.0] * 4, probe=(L,))
-        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Time %.1f' % lag
+    for rate, want in ((0.0, 450), (0.5, 190), (1.0, 80)):
+        _, probed = run(prog, (rate, 0.5, 0.5), [0.0] * 4, probe=(L,))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Rate %.1f' % rate
     x = guitarish(32768 * 6)
 
     def rolls(pots):
@@ -1522,16 +1147,16 @@ def check_roll(prog):
                 i = j
             i += 1
         return out
-    # Rate sets the odds of a roll: none at zero.
-    assert not rolls((0.0, 1.0, 0.5)), 'rolls at Rate zero'
-    # Amount sets the depth: one stage at zero, up to four at full, each half
-    # the last.
-    assert all(len(r) == 1 for r in rolls((0.7, 0.0, 0.5))), 'deep rolls at Amount zero'
-    rs = rolls((0.7, 1.0, 0.5))
+    # Amount sets the odds of a roll: none at zero.
+    assert not rolls((0.5, 0.0, 1.0)), 'rolls at Amount zero'
+    # X sets the depth: one stage at zero, up to four at full, each half the
+    # last.
+    assert all(len(r) == 1 for r in rolls((0.5, 0.7, 0.0))), 'deep rolls at X zero'
+    rs = rolls((0.5, 0.7, 1.0))
     assert {len(r) for r in rs} == {1, 2, 3, 4}, 'depths %s' % sorted({len(r) for r in rs})
     assert all(r[k + 1] * 2 == r[k] for r in rs for k in range(len(r) - 1)), 'stages do not halve'
     # A roll replays the slice at the input's level.
-    out, probed = run(prog, (1.0, 0.0, 0.5), x, probe=(rf,))
+    out, probed = run(prog, (0.5, 1.0, 0.0), x, probe=(rf,))
     on = [o for o, p in zip(out[32768:], probed[32768:]) if p[0] > 0]
     db = 20 * math.log10(rms(on) / rms(x))
     assert -2.5 < db < 1.5, 'roll level %.1f dB' % db
@@ -1539,10 +1164,10 @@ def check_roll(prog):
 
 def check_freezeshards(prog):
     fz, inc, stp, on = REG0 + 4, REG0 + 14, REG0 + 17, REG0 + 18
-    for lag, want in ((0.0, 60), (0.5, 110), (1.0, 200)):
-        assert abs(grain_ms(prog, (0.5, 0.5, lag), inc) - want) < want * 0.03, 'fragment at Time %.1f' % lag
+    for rate, want in ((0.0, 200), (0.5, 110), (1.0, 60)):
+        assert abs(grain_ms(prog, (rate, 0.5, 0.5), inc) - want) < want * 0.03, 'fragment at Rate %.1f' % rate
     x = phrase() + [0.0] * 32768 * 3
-    out, probed = run(prog, (1.0, 0.0, 0.5), x, probe=(fz,))
+    out, probed = run(prog, (0.5, 1.0, 0.0), x, probe=(fz,))
     # The buffer freezes 0.25 s after a pick that no other pick follows within
     # 0.25 s. A strummed chord freezes 0.25 s after its last strings.
     frz = rises(probed)
@@ -1557,44 +1182,44 @@ def check_freezeshards(prog):
     assert secs(out, f, 0.05) < 0.3 * secs(out, f + 0.6), 'the freeze starts at full level'
     # While the arpeggio plays every 220 ms, nothing freezes and the output is quiet.
     assert secs(out, 0.5, 1.0) < 0.1 * secs(x, 0.5, 1.0), 'sound during the arpeggio'
-    # Rate sets the odds that a fragment plays.
-    for rate, lo, hi in ((0.0, 0.03, 0.2), (1.0, 0.7, 0.95)):
-        _, probed = run(prog, (rate, 0.0, 0.0), [0.0] * 32768 * 3, probe=(REG0 + 15, on))
+    # Amount sets the odds that a fragment plays.
+    for amount, lo, hi in ((0.0, 0.03, 0.2), (1.0, 0.7, 0.95)):
+        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 3, probe=(REG0 + 15, on))
         ss = starts(probed, 0)
         plays = sum(1 for i in ss if probed[i][1] < 0) / len(ss)
-        assert lo <= plays <= hi, '%.2f of fragments play at Rate %.1f' % (plays, rate)
-    # Amount sets the odds of x0.5: none at zero, some at noon, all at full.
-    for amount, want in ((0.0, {0}), (0.5, {0, 0x80}), (1.0, {0x80})):
-        _, probed = run(prog, (1.0, amount, 0.0), [0.0] * 32768 * 3, probe=(stp,))
+        assert lo <= plays <= hi, '%.2f of fragments play at Amount %.1f' % (plays, amount)
+    # X sets the odds of x0.5: none at zero, some at noon, all at full.
+    for x_, want in ((0.0, {0}), (0.5, {0, 0x80}), (1.0, {0x80})):
+        _, probed = run(prog, (1.0, 1.0, x_), [0.0] * 32768 * 3, probe=(stp,))
         speeds = {p[0] for p in probed[16384:]}  # stp is 0 until the first fragment
-        assert speeds == want, 'read steps %s at Amount %.1f' % (sorted(hex(v) for v in speeds), amount)
+        assert speeds == want, 'read steps %s at X %.1f' % (sorted(hex(v) for v in speeds), x_)
 
 
 def check_chanceloop(prog):
     S, L, gl = REG0 + 2, REG0 + 3, REG0 + 8
-    # Time is smoothed over 60 ms, so read the slice after a second.
-    for lag, want in ((0.0, 40), (0.5, 66), (1.0, 108)):
-        _, probed = run(prog, (0.5, 0.5, lag), [0.0] * 32768, probe=(S, L))
-        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Time %.1f' % lag
+    # Rate is smoothed over 60 ms, so read the slice after a second.
+    for rate, want in ((1.0, 40), (0.5, 66), (0.0, 108)):
+        _, probed = run(prog, (rate, 0.5, 0.5), [0.0] * 32768, probe=(S, L))
+        assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Rate %.1f' % rate
         assert probed[-1][1] == 8 * probed[-1][0], 'loop is not 8 slices'
     x = guitarish(32768) + [0.0] * 32768 * 2
     # At zero Amount nothing records. At full every slice records, so the loop
     # is an echo one loop long at the input's level, and the silence after
     # the input empties it.
-    out, _ = run(prog, (0.0, 0.0, 0.5), x)
+    out, _ = run(prog, (0.5, 0.0, 0.0), x)
     assert max(abs(v) for v in out) < 1e-3, 'records at Amount zero'
-    out, _ = run(prog, (0.0, 1.0, 0.5), x)
+    out, _ = run(prog, (0.5, 1.0, 0.0), x)
     assert abs(20 * math.log10(secs(out, 0.7) / secs(x, 0.2)) - 0) < 1.0, 'loop level'
     assert secs(out, 2.5) < 1e-3, 'the loop holds the silence back'
     # At Amount noon the loop keeps some of the input after it stops.
-    out, _ = run(prog, (0.0, 0.5, 0.5), x)
+    out, _ = run(prog, (0.5, 0.5, 0.0), x)
     assert secs(out, 1.5) > 0.05 * secs(x, 0.2), 'the loop empties at once'
-    # Rate sets the glitches: none at zero, about a third of the slices at full,
+    # X sets the glitches: none at zero, about a third of the slices at full,
     # because the slice after a glitch always plays plain.
-    for rate, lo, hi in ((0.0, 0.0, 0.0), (1.0, 0.22, 0.45)):
-        _, probed = run(prog, (rate, 0.5, 0.5), [0.0] * 32768 * 3, probe=(gl,))
+    for glitch, lo, hi in ((0.0, 0.0, 0.0), (1.0, 0.22, 0.45)):
+        _, probed = run(prog, (0.5, 0.5, glitch), [0.0] * 32768 * 3, probe=(gl,))
         share = sum(1 for p in probed if p[0] > 0) / len(probed)
-        assert lo <= share <= hi, '%.2f of slices glitch at Rate %.1f' % (share, rate)
+        assert lo <= share <= hi, '%.2f of slices glitch at X %.1f' % (share, glitch)
 
 
 def check_tempofreeze(prog):
@@ -1602,7 +1227,7 @@ def check_tempofreeze(prog):
     c, pg, g, len_, ex, inc, r, stp = REG0 + 4, REG0 + 5, REG0 + 11, REG0 + 12, REG0 + 13, REG0 + 14, REG0 + 15, REG0 + 17
     frozen = 0.078125 * ONE  # c at the freeze
     default = 2 ** 23 / 85 * 2 ** (-16 * 166 / 1024)  # the 499 ms beat before the second pick, in samples
-    zones = ((0.1, 1 / 4), (0.37, 1 / 3), (0.62, 1 / 2), (0.9, 1.0))
+    zones = ((0.1, 1.0), (0.38, 1 / 2), (0.63, 1 / 3), (0.9, 1 / 4))
 
     def grid(pots, x):
         """The output, the probes, the picks, the grid steps and the fragments that play, in samples."""
@@ -1628,18 +1253,18 @@ def check_tempofreeze(prog):
                 m += 1
         return len(want) == len(steps) and all(abs(s - w) <= 2 for s, w in zip(steps, want))
 
-    # Time sets the step. On the phrase, each pick's grid has the step of the
+    # Rate sets the step. On the phrase, each pick's grid has the step of the
     # last pick interval, and every fragment that plays starts on a step. The
     # phrase ends with a 1.05 s interval and a chord that freezes.
     x = phrase() + [0.0] * 32768 * 3
-    for time, f in zones:
-        out, p, picks, steps, plays = grid((1.0, 0.0, time), x)
+    for rate, f in zones:
+        out, p, picks, steps, plays = grid((rate, 1.0, 0.0), x)
         assert on_picks([i / 32768 for i in picks]), 'picks at %s' % ['%.2f' % (i / 32768) for i in picks]
         assert abs((picks[-1] - picks[-2]) / 32768 - 1.05) < 0.01, 'last interval %.3f s' % ((picks[-1] - picks[-2]) / 32768)
-        assert on_grid(picks, steps, f, len(x)), 'steps off the grid at Time %.2f' % time
-        assert set(plays) <= set(steps), 'a fragment starts off the grid at Time %.2f' % time
+        assert on_grid(picks, steps, f, len(x)), 'steps off the grid at Rate %.2f' % rate
+        assert set(plays) <= set(steps), 'a fragment starts off the grid at Rate %.2f' % rate
         after = [i for i in steps if i > picks[-1] + 0.25 * 32768]
-        assert len(after) >= 3 and abs(after[1] - after[0] - 1.05 * f * 32768) < 0.01 * 32768, 'step after the chord at Time %.2f' % time
+        assert len(after) >= 3 and abs(after[1] - after[0] - 1.05 * f * 32768) < 0.01 * 32768, 'step after the chord at Rate %.2f' % rate
         if f == 1 / 4:
             # The buffer freezes 0.25 s after a pick that no other pick
             # follows within 0.25 s.
@@ -1666,33 +1291,33 @@ def check_tempofreeze(prog):
         listen.pluck(y, int(t * 32768), f0, 1.5, rng)
     k = listen.PEAK / max(map(abs, y))
     y = [v * k for v in y]
-    _, _, picks, steps, _ = grid((1.0, 0.0, 0.9), y)
+    _, _, picks, steps, _ = grid((0.1, 1.0, 0.0), y)
     assert [round(i / 32768, 2) for i in picks] == [0.05, 0.65, 3.55], 'picks at %s' % ['%.3f' % (i / 32768) for i in picks]
     want = [0.55, 1.25, 1.85, 2.45, 3.05, 4.15, 4.75, 5.35, 5.95]
     assert len(steps) == len(want) and all(abs(i - w * 32768) < 0.005 * 32768 for i, w in zip(steps, want)), 'steps at %s' % ['%.3f' % (i / 32768) for i in steps]
 
     # Each fragment lasts 15/16 of its step, at most 199 ms. The beat is
     # 499 ms before the second pick.
-    for time, f in zones:
+    for rate, f in zones:
         want = min(default * f * 15 / 16 / 32.768, 199.2)
-        _, p = run(prog, (0.5, 0.5, time), [0.0] * 4, probe=(len_, inc))
-        assert abs(p[-1][0] / ONE * 1000 - want) < 1, 'fragment %.1f ms at Time %.2f' % (p[-1][0] / ONE * 1000, time)
-        assert abs(2 / (p[-1][1] / ONE) / 32.768 - want) < want * 0.01, 'phase step at Time %.2f' % time
+        _, p = run(prog, (rate, 0.5, 0.5), [0.0] * 4, probe=(len_, inc))
+        assert abs(p[-1][0] / ONE * 1000 - want) < 1, 'fragment %.1f ms at Rate %.2f' % (p[-1][0] / ONE * 1000, rate)
+        assert abs(2 / (p[-1][1] / ONE) / 32.768 - want) < want * 0.01, 'phase step at Rate %.2f' % rate
 
     silence = [0.0] * 32768 * 8
-    # Rate sets the odds that a fragment plays.
-    for rate, lo, hi in ((0.0, 0.03, 0.2), (1.0, 0.7, 0.95)):
-        _, _, _, steps, plays = grid((rate, 0.0, 0.1), silence)
+    # Amount sets the odds that a fragment plays.
+    for amount, lo, hi in ((0.0, 0.03, 0.2), (1.0, 0.7, 0.95)):
+        _, _, _, steps, plays = grid((0.9, amount, 0.0), silence)
         share = len(plays) / len(steps)
-        assert lo <= share <= hi, '%.2f of fragments play at Rate %.1f' % (share, rate)
+        assert lo <= share <= hi, '%.2f of fragments play at Amount %.1f' % (share, amount)
 
-    # Amount sets the odds of x0.5 and x2: none at zero, some of each at noon,
+    # X sets the odds of x0.5 and x2: none at zero, some of each at noon,
     # all at full, half each. An x2 fragment is half as long.
-    for amount, want in ((0.0, {0}), (0.5, {0, 0x80, -0x100}), (1.0, {0x80, -0x100})):
-        _, p, _, steps, plays = grid((1.0, amount, 0.37), silence)
+    for x_, want in ((0.0, {0}), (0.5, {0, 0x80, -0x100}), (1.0, {0x80, -0x100})):
+        _, p, _, steps, plays = grid((0.63, 1.0, x_), silence)
         speeds = [p[i][4] for i in steps]
-        assert set(speeds) == want, 'read steps %s at Amount %.1f' % (sorted(set(speeds)), amount)
-        if amount == 1.0:
+        assert set(speeds) == want, 'read steps %s at X %.1f' % (sorted(set(speeds)), x_)
+        if x_ == 1.0:
             assert 0.35 < speeds.count(-0x100) / len(speeds) < 0.65, 'x2 share'
             for i in plays[:-1]:
                 n = next(j for j in range(i, len(p)) if p[j][2] == MAX) - i
@@ -1705,7 +1330,7 @@ def check_tempostutter(prog):
     e, c, rg, stp = REG0 + 2, REG0 + 12, REG0 + 14, REG0 + 17
     x = phrase()
     # Every pick of the phrase is caught once, on time.
-    _, probed = run(prog, (0.0, 0.5, 0.0), x, probe=(e,))
+    _, probed = run(prog, (1.0, 0.5, 0.0), x, probe=(e,))
     ts = rises(probed)
     assert on_picks(ts), 'catches at %s' % ['%.2f' % t for t in ts]
     # A phrase with known intervals. The first beat is 500 ms. A 2.2 s gap
@@ -1719,10 +1344,10 @@ def check_tempostutter(prog):
         listen.pluck(y, int(t * 32768), listen.hz((52, 59, 64, 55, 62, 57)[k]), 2.0, rng)
     peak = max(map(abs, y))
     y = [v * 0.178 / peak for v in y]
-    # Time picks the step: a quarter, a third, a half or a whole beat. Each
+    # Rate picks the step: a whole beat, a half, a third or a quarter. Each
     # repeat starts a whole number of steps after its pick, until the next pick.
-    for lag, f in ((0.1, 1 / 4), (0.35, 1 / 3), (0.6, 1 / 2), (0.9, 1.0)):
-        out, probed = run(prog, (0.0, 1.0, lag), y, probe=(e, c, rg, stp))
+    for rate, f in ((0.1, 1.0), (0.4, 1 / 2), (0.65, 1 / 3), (0.9, 1 / 4)):
+        out, probed = run(prog, (rate, 1.0, 0.0), y, probe=(e, c, rg, stp))
         ts = rises(probed)
         assert len(ts) == 5 and all(0 <= t - n < 0.03 for t, n in zip(ts, caught)), 'catches at %s' % ['%.3f' % t for t in ts]
         reps = [i for i in range(1, len(probed)) if probed[i][1] > probed[i - 1][1]]
@@ -1736,9 +1361,9 @@ def check_tempostutter(prog):
                 n += 1
         got = [i / 32768 for i in reps]
         assert len(got) == len(want) and all(abs(a - b) < 0.001 for a, b in zip(got, want)), \
-            'repeats at Time %.2f: %s, want %s' % (lag, ['%.3f' % v for v in got], ['%.3f' % v for v in want])
-        # With no Rate every repeat plays at x1.
-        assert all(probed[i][2] > 0 and probed[i][3] == 0 for i in reps), 'glitches with no Rate'
+            'repeats at Rate %.2f: %s, want %s' % (rate, ['%.3f' % v for v in got], ['%.3f' % v for v in want])
+        # With no X every repeat plays at x1.
+        assert all(probed[i][2] > 0 and probed[i][3] == 0 for i in reps), 'glitches with no X'
         if f == 1 / 2:
             # The first repeat after the second pick is the slice from 512
             # samples before the pick, at the input's level.
@@ -1757,11 +1382,11 @@ def check_tempostutter(prog):
             assert secs(out, r / 32768 + 0.1, 0.8) > 0.01 and secs(out, r / 32768 + 1.02, 0.7) < 1e-4, 'no rest after the slice'
     # Amount sets the repeats: they die out at noon and go on at full Amount.
     for amount, alive in ((0.5, False), (1.0, True)):
-        out, _ = run(prog, (0.0, amount, 0.0), x + [0.0] * 32768 * 2)
+        out, _ = run(prog, (1.0, amount, 0.0), x + [0.0] * 32768 * 2)
         assert (secs(out, 9.5) > 1e-3) == alive, 'repeats at Amount %.1f' % amount
-    # One note repeats for 10 s. Rate sets the glitches. At full Rate about half the repeats glitch, a
+    # One note repeats for 10 s. X sets the glitches. At full X about half the repeats glitch, a
     # third of them each as a dropout, x0.5 and x2. An x2 repeat is half as long.
-    out, probed = run(prog, (1.0, 1.0, 0.0), y[:11000] + [0.0] * 32768 * 10, probe=(c, rg, stp))
+    out, probed = run(prog, (1.0, 1.0, 1.0), y[:11000] + [0.0] * 32768 * 10, probe=(c, rg, stp))
     reps = [i for i in range(1, len(probed)) if probed[i][0] > probed[i - 1][0]]
     full = max(probed[i][0] for i in reps)
     kinds = [('drop' if probed[i][1] == 0 else 'half' if probed[i][2] == 0x80 else
@@ -1829,26 +1454,26 @@ def check_swarm(prog):
         out, _ = run(prog, pots, [0.0] * settle + [0.5] + [0.0] * 32768)
         return [i for i, v in enumerate(out[settle:]) if abs(v) > 0.02]
 
-    # Time sets the spacing: the first tap is 5 ms back at none, 27 ms at
-    # noon and 150 ms at full.
-    for time, want in ((0.0, 164), (0.5, 896), (1.0, 4915)):
-        got = hits((0.0, 0.0, time))[0]
-        assert abs(got - want) < want * 0.1, 'Time %.1f: first tap at %d samples' % (time, got)
-    # Rate sets how many taps play: one at none, six at full. At full Time
+    # Rate sets the spacing: the first tap is 150 ms back at none, 27 ms at
+    # noon and 5 ms at full.
+    for rate, want in ((0.0, 4915), (0.5, 896), (1.0, 164)):
+        got = hits((rate, 0.0, 0.0))[0]
+        assert abs(got - want) < want * 0.1, 'Rate %.1f: first tap at %d samples' % (rate, got)
+    # Amount sets how many taps play: one at none, six at full. At zero Rate
     # each tap is a cluster of its own.
-    for rate, want in ((0.0, 1), (0.5, 4), (1.0, 6)):
-        h = hits((rate, 0.0, 1.0))
+    for amount, want in ((0.0, 1), (0.5, 4), (1.0, 6)):
+        h = hits((0.0, amount, 0.0))
         n = sum(1 for k in range(len(h)) if k == 0 or h[k] - h[k - 1] > 2000)
-        assert n == want, 'Rate %.1f plays %d taps' % (rate, n)
+        assert n == want, 'Amount %.1f plays %d taps' % (amount, n)
     # The spacing glides: it takes most of a second to settle.
-    _, p = run(prog, (0.5, 0.5, 1.0), [0.0] * 65536, probe=(REG0,))
+    _, p = run(prog, (0.0, 0.5, 0.5), [0.0] * 65536, probe=(REG0,))
     t90 = next(i for i, v in enumerate(p) if v[0] > 0.9 * p[-1][0]) / 32768
     assert 0.6 < t90 < 1.5, 'the spacing settles in %.2f s' % t90
-    # Amount is the feedback: none ends after the last tap, noon keeps going.
-    for amount, alive in ((0.0, False), (0.5, True)):
-        out, _ = run(prog, (0.5, amount, 0.5), [0.0] * settle + [0.5] + [0.0] * 32768)
+    # X is the feedback: none ends after the last tap, noon keeps going.
+    for x_, alive in ((0.0, False), (0.5, True)):
+        out, _ = run(prog, (0.5, 0.5, x_), [0.0] * settle + [0.5] + [0.0] * 32768)
         tail = 20 * math.log10(rms(out[settle + 16384:]) + 1e-12)
-        assert (tail > -90) == alive, 'Amount %.1f: tail after 0.5 s at %.0f dB' % (amount, tail)
+        assert (tail > -90) == alive, 'X %.1f: tail after 0.5 s at %.0f dB' % (x_, tail)
     db = level_db(prog, (0.5, 0.5, 0.5), n=65536)
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
 
@@ -1872,38 +1497,23 @@ CHECKS = {
     'tremolotri': lambda prog: check_tremolo(prog, 0.2),
     'slicer': check_slicer,
     'ratchet': check_ratchet,
-    'momentum': check_momentum,
-    'momentumpick': check_momentum_pick,
     'vibe': check_vibe,
     'tape': check_tape,
-    'reverse': check_reverse,
-    'haze': check_haze,
-    'mosaic': check_mosaic,
-    'glitch': check_glitch,
     'detune': check_detune,
     'filter': check_filter,
     'warp': check_warp,
-    'stretch': check_stretch,
     'tunnel': check_tunnel,
-    'dissolve': check_dissolve,
     'hold': check_hold,
-    'drift': check_drift,
     'octavecloud': check_octavecloud,
+    'octaveupcloud': check_octaveupcloud,
     'chance': check_chance,
-    'rewind': check_rewind,
     'shards': check_shards,
     'parting': check_parting,
-    'pattern': check_pattern,
     'backwash': check_backwash,
     'tide': check_tide,
     'catch': check_catch,
     'undertow': check_undertow,
-    'scramble': check_scramble,
     'splinter': check_splinter,
-    'stutter': check_stutter,
-    'ebb': check_ebb,
-    'brake': check_brake,
-    'melt': check_melt,
     'cloud': check_cloud,
     'notestutter': check_notestutter,
     'strum': check_strum,

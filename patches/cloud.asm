@@ -3,10 +3,10 @@
 ; playback.
 ;
 ; Two grains take turns, and each new grain draws three things at random.
-; Whether it plays at all, with the odds that Rate sets, so the cloud runs
+; Whether it plays at all, with the odds that Amount sets, so the cloud runs
 ; from sparse accents to a dense swarm. Where it starts, anywhere from just
 ; behind the playhead to almost a second back, so the cloud scrambles your
-; last phrase instead of echoing it. And how it plays, chosen by Amount:
+; last phrase instead of echoing it. And how it plays, chosen by X:
 ; forwards (x1), backwards, at half speed an octave down (x0.5), or at double
 ; speed an octave up (x2), like a tape. Each grain fades in and out over an
 ; eighth of its length, so it is a clean, defined fragment, not a swell. The cloud also feeds back into the
@@ -16,14 +16,15 @@
 ; alone, silent between sparse grains.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   density: the odds that a grain plays, 1 in 10 to
-;                            every grain, 55 % at noon
-;   Control 2 (POT1)  Time   grain length, 50 ms to 250 ms, exponential
-;   Control 3 (POT2)  Amount playback: all x1 at zero, each of x1, backwards,
+;   Control 1 (POT0)  Rate   grain length, 250 ms at 7:00 to 50 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      playback: all x1 at zero, each of x1, backwards,
 ;                            x0.5 and x2 a quarter of the grains at noon (the
 ;                            Qi's RNDM), all x2 at full (the Qi's x2)
+;   Control 3 (POT2)  Amount density: the odds that a grain plays, 1 in 10 to
+;                            every grain, 55 % at noon
 ;
-; The shares follow Amount a: x1 takes (1 - a)^2, backwards and x0.5 take
+; The shares follow X a: x1 takes (1 - a)^2, backwards and x0.5 take
 ; 2 a (1 - a) between them, half each, and x2 takes a^2. A grain starts len + a random part of 0.955 - 3 len back, so a
 ; backwards grain, which reads up to 2 len further back, stays in the buffer,
 ; and an x2 grain, which reads up to len nearer, never reaches the playhead.
@@ -33,9 +34,9 @@
 ; previous start, and the start point from the register as it stands now, so
 ; the speed does not follow the start point.
 
-	equ	LEN_LO		-0.2701		; len = 2 ^ (16 * (LEN_LO + LEN_SPAN * Time)) seconds:
-	equ	LEN_SPAN	0.1451		; 50 ms to 250 ms, 112 ms at noon
-	equ	P_LO		0.1		; odds that a grain plays: P_LO + P_SPAN * Rate
+	equ	LEN_LO		-0.125		; len = 2 ^ (16 * (LEN_LO + LEN_SPAN * Rate)) seconds:
+	equ	LEN_SPAN	-0.14594	; 250 ms at 7:00 to 50 ms at full, 112 ms at noon
+	equ	P_LO		0.1		; odds that a grain plays: P_LO + P_SPAN * Amount
 	equ	P_SPAN		0.9
 	equ	FEEDBACK	0.45
 	equ	K_AP		0.6		; diffuser allpass coefficient
@@ -50,7 +51,7 @@
 	equ	inc		REG1
 	equ	len		REG2		; grain length, d / 32768
 	equ	span		REG3		; the random part of a start point
-	equ	q2		REG5		; share of x2, Amount squared
+	equ	q2		REG5		; share of x2, X squared
 	equ	rnd		REG6		; shift register, stepped every sample
 	equ	nxt		REG7		; the register at the previous start
 	equ	who		REG8		; not negative when grain A starts, negative for B
@@ -98,13 +99,13 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT2
-	mulx	POT2
+	ldax	POT1
+	mulx	POT1
 	wrax	q2,0
 
 	; The grain length, the random part of a start, 0.955 - 3 len, and the
 	; phase step 0.5 / len = 2 ^ (16 * (-1 - x)).
-	ldax	POT1
+	ldax	POT0
 	sof	LEN_SPAN,LEN_LO
 	wrax	tmp,1.0
 	exp	1.0,0
@@ -137,7 +138,7 @@ start:	wrax	who,0
 	; at x0.5.
 	ldax	nxt
 	and	0x7f0000
-	rdax	POT0,-P_SPAN
+	rdax	POT2,-P_SPAN
 	sof	1.0,-P_LO
 	and	0x800000			; -1 to play, 0 for silence
 	wrax	non,0
@@ -145,7 +146,7 @@ start:	wrax	who,0
 	and	0x00fe00
 	rdax	q2,-0.0078125
 	skp	NEG,up
-	rdax	POT2,-0.015625
+	rdax	POT1,-0.015625
 	rdax	q2,0.015625			; u - (2 a - a^2) / 128
 	skp	GEZ,norm
 	ldax	who

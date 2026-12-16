@@ -8,18 +8,18 @@
 ; and the grains keep scattering over the 148 ms before the stop, so that
 ; moment holds as a pad. A note louder than half the peak starts recording
 ; again with a 30 ms crossfade, and the pad lets go. Each grain plays with the
-; odds that Rate sets, and a silent grain leaves a gap. A held pad fades at
-; the rate Amount sets. Silence and hum below about -60 dB never restart
+; odds that Amount sets, and a silent grain leaves a gap. A held pad fades at
+; the rate X sets. Silence and hum below about -60 dB never restart
 ; recording, so the pad holds through a pause. The program outputs only the
 ; cloud. Mix at noon lays the pad under the guitar, and Mix fully wet is the
 ; pad alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   the odds that a grain plays, 25 % to every grain
-;   Control 2 (POT1)  Time   grain length, 50 ms to 400 ms
-;   Control 3 (POT2)  Amount how long the pad lasts: it fades with a time
+;   Control 1 (POT0)  Rate   grain length, 400 ms down to 50 ms
+;   Control 2 (POT1)  X      how long the pad lasts: it fades with a time
 ;                            constant of 2 s, 8 s at noon, and holds for good
 ;                            at full
+;   Control 3 (POT2)  Amount the odds that a grain plays, 25 % to every grain
 ;
 ; The level is a 15 ms average of the input. The peak follows the level up at
 ; once and falls back with an 8 s time constant, which is slower than a
@@ -41,11 +41,11 @@
 ; grain, so a silent grain is silent from one window zero to the next. The
 ; gate inverts the grains, so the output gain is negative to turn them back.
 
-	equ	LEN_LO		-0.2701		; grain = 2 ^ (16 * (LEN_LO + LEN_SPAN * Time)) seconds:
-	equ	LEN_SPAN	0.1875		; 50 ms to 400 ms, 141 ms at noon
+	equ	LEN_HI		-0.0826		; grain = 2 ^ (16 * (LEN_HI - LEN_SPAN * Rate)) seconds:
+	equ	LEN_SPAN	0.1875		; 400 ms at 7:00 down to 50 ms at full, 141 ms at noon
 	equ	WIN		0.14865		; grains start up to WIN seconds further back
-	equ	ODDS_LO		0.25		; odds that a grain plays: ODDS_LO + ODDS_SPAN * Rate,
-	equ	ODDS_SPAN	0.76		; every grain from Rate 0.99
+	equ	ODDS_LO		0.25		; odds that a grain plays: ODDS_LO + ODDS_SPAN * Amount,
+	equ	ODDS_SPAN	0.76		; every grain from Amount 0.99
 	equ	FLOOR		0.0009765625	; -60 dB, the smallest SOF offset
 	equ	K_ENV		0.002		; 15 ms level
 	equ	K_REC		0.001		; 30 ms crossfade
@@ -131,8 +131,8 @@ rdone:	wrax	rnd,0
 
 	; The grain length plus agem, and the phase step 0.5 / length
 	; = 2 ^ (16 * (-1 - x)).
-	ldax	POT1
-	sof	LEN_SPAN,LEN_LO
+	ldax	POT0
+	sof	-LEN_SPAN,LEN_HI
 	wrax	tmp,1.0
 	exp	1.0,0
 	rdax	agem,1.0
@@ -142,9 +142,9 @@ rdone:	wrax	rnd,0
 	exp	1.0,0
 	wrax	inc,0
 
-	; fade = max(fade * (1 - 2^-16 * (1 - Amount)^2), rec). The product is
+	; fade = max(fade * (1 - 2^-16 * (1 - X)^2), rec). The product is
 	; negative, so truncation still takes at least one step off a small fade.
-	ldax	POT2
+	ldax	POT1
 	sof	-1.0,0.999
 	skp	GEZ,dok
 	clr
@@ -171,7 +171,7 @@ dok:	wrax	tmp,1.0
 	wrax	offa,0
 	ldax	rnd
 	and	0x00ffff
-	rdax	POT0,-ODDS_SPAN/128
+	rdax	POT2,-ODDS_SPAN/128
 	sof	1.0,-ODDS_LO/128
 	and	0x800000
 	wrax	ga,0
@@ -200,7 +200,7 @@ runa:	ldax	offa
 	wrax	offb,0
 	ldax	rnd
 	and	0x00ffff
-	rdax	POT0,-ODDS_SPAN/128
+	rdax	POT2,-ODDS_SPAN/128
 	sof	1.0,-ODDS_LO/128
 	and	0x800000
 	wrax	gb,0

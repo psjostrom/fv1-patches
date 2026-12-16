@@ -12,7 +12,7 @@ played. Every clip is scaled to the level a guitar reaches the Arachnid's
 FV-1 at, and dry and wet get the same playback gain.
 
 The flasher site plays these. From a terminal:
-python3 tools/listen.py julia guitar [rate time amount [mix]], with each knob
+python3 tools/listen.py julia guitar [rate x amount [mix]], with each knob
 from 0 to 1 in the pedal's order. It writes build/listen.wav.
 """
 import functools
@@ -117,17 +117,17 @@ def clip_samples(name):
 # ponytail: the pure-Python simulator renders about 1 s of audio per second.
 # Port fv1sim.run to C or numba if the wait gets in the way.
 @functools.lru_cache(maxsize=8)
-def wet(patch, mtime, name, rate, time, amount):
+def wet(patch, mtime, name, rate, x_knob, amount):
     prog = fv1sim.load(str(ROOT / 'patches' / ('%s.asm' % patch)))
-    out, _ = fv1sim.run(prog, (rate, amount, time), clip_samples(name))
+    out, _ = fv1sim.run(prog, (rate, amount, x_knob), clip_samples(name))
     return tuple(out)
 
 
-def render(patch, name, rate, time, amount, mix):
+def render(patch, name, rate, x_knob, amount, mix):
     """A 16-bit WAV of the clip through the patch. mix 0 is dry and 1 is wet,
     a linear crossfade like the Arachnid's Mix knob."""
     asm = ROOT / 'patches' / ('%s.asm' % patch)
-    ys = wet(patch, asm.stat().st_mtime, name, rate, time, amount)
+    ys = wet(patch, asm.stat().st_mtime, name, rate, x_knob, amount)
     xs = clip_samples(name)
     pcm = bytearray()
     for x, y in zip(xs, ys):
@@ -144,7 +144,7 @@ def render(patch, name, rate, time, amount, mix):
 
 if __name__ == '__main__':
     patch, name, *knobs = sys.argv[1:]
-    rate, time, amount, mix = ([float(k) for k in knobs] + [0.5, 0.5, 0.5, 0.5][len(knobs):])
+    rate, x_knob, amount, mix = ([float(k) for k in knobs] + [0.5, 0.5, 0.5, 0.5][len(knobs):])
     (ROOT / 'build').mkdir(exist_ok=True)
-    (ROOT / 'build' / 'listen.wav').write_bytes(render(patch, name, rate, time, amount, mix))
+    (ROOT / 'build' / 'listen.wav').write_bytes(render(patch, name, rate, x_knob, amount, mix))
     print('build/listen.wav')

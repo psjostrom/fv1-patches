@@ -1,36 +1,33 @@
-# fv1-patches
+# Mischief
 
-Spin FV-1 programs, flashed from a Mac to a 24LC32A EEPROM with a CH341A programmer. Any FV-1 pedal that loads its programs from a 24LC32A can use the image and the flashing steps.
+Glitch and modulation programs for the Spin FV-1 in the [PedalPCB Arachnid v2](https://www.pedalpcb.com/product/arachnid/).
 
-The patches are written for the PedalPCB Arachnid v2. The Arachnid has three FV-1 controls, an analog dry/wet Mix knob, and a Mode switch that selects one of the EEPROM's eight 512-byte slots. Mode position 1 selects slot 0.
+**[Browse the patches](https://psjostrom.github.io/fv1-patches/)** to see what each one does, what every knob covers, and three settings to start from.
 
-![The Flash tab of the Arachnid site, with eight patches in the Mode slots](docs/img/flash.png)
+![The Mischief catalogue](docs/img/catalogue.png)
 
-## Quick start
+The Arachnid's EEPROM holds eight programs, and its Mode switch picks one. Mischief has 41, in six groups:
 
-1. Do the [one-time setup](#one-time-setup-on-macos).
-2. Run `make gui`. It opens the Arachnid site at http://localhost:8737.
-3. Read the patches, and press Play on a card to hear one in the simulator.
-4. Put eight patches in the Mode slots, put the EEPROM in the programmer, and press Flash chip. [Flashing](#flashing) has every step.
+- **Glitch and cut-up**: random catches, loops that mutate, out-of-order fragments, stutters on your beat.
+- **Grain clouds**: your playing scattered into grains, forwards, backwards or an octave away, or as an arpeggio.
+- **Freezes and drones**: your last note frozen into fragments or held as a pad, a looping drone, a cloud of short echoes.
+- **Chorus and vibrato**: chorus and vibrato with three wave shapes, a three-voice ensemble, random drift, wow and flutter, detune.
+- **Phasers and filters**: four-stage phaser, Uni-Vibe throb, slow flanger, swept resonant filter.
+- **Tremolo**: tremolo and harmonic tremolo with a wave knob, and two rhythmic tremolos.
 
-## Patches
+Two banks of eight are ready to flash. **Glitch** cuts up, scatters and freezes what you play. **Modulation** has chorus, phaser, vibe, tremolo and harmonic tremolo. The lists are in [`banks/`](banks). Two patches click on the pedal, and their cards say how under Known issue.
 
-[`docs/index.html`](docs/index.html) is the patch sheet: what each patch does, what every knob covers, three presets, and the sources for the numbers. [`docs/unused.html`](docs/unused.html) covers the patches that are not flashed. `make docs` writes both pages from the patches' own constants, so run it after changing a patch, a range or the Mode order.
+## Controls
 
-![The patch sheet](docs/img/patch-sheet.png)
+On every patch, Control 1 is Rate, Control 2 is X and Control 3 is Amount. Rate and Amount are the two knobs a two-knob version of the patch would have. Rate is how fast: an LFO's speed, or how fast echoes, grains, slices or steps come, so shorter echoes and grains are clockwise. Amount is how much: depth, repeats, or how dense a cloud is. X is the patch's own control, such as the wave of a tremolo, the lag of a chorus or the odds of an octave grain. With X at zero the patch sounds closest to an ordinary pedal of its kind. Clockwise always means more. Mix is the Arachnid's analog dry/wet knob. Most patches output only their effect, so Mix at noon is a blend and fully wet is the effect alone. Each patch's Mix line in the catalogue says what its ends do.
 
-The Makefile's `PATCHES` line lists what is on the chip, in Mode order, and the patch sheet shows the same eight. Every other patch in `patches/` is kept, checked and shown on the shelf page, grouped by category.
+## What you need
 
-Every patch uses the same controls, and clockwise always means more. Control 1 is Rate, how fast or how often: an LFO's speed, or the odds that a piece plays. Control 2 is Time, how long: a delay time, a loop length, or the length of each grain, fragment or slice. Control 3 is Amount, how much: depth, feedback or variation. On the tremolos, Time sets the shape of the wave. Most patches output only their wet signal, so Mix at noon is the classic blend and Mix fully wet is the effect alone. Glitch passes the dry signal itself and is meant for Mix fully wet. Each patch's Mix line on the patch sheet says which it is. Each patch's header comment lists its ranges, and each value is an `equ` at the top of the file.
+- A PedalPCB Arachnid v2. Any FV-1 pedal that loads its programs from a 24LC32A EEPROM can run the image, but the knob layout follows the Arachnid.
+- A CH341A USB programmer, the common black board with a ZIF socket. The 24LC32A runs on 2.5 V to 5.5 V, so the board's 5 V logic is safe for it.
+- A Mac. The setup below is for macOS.
 
-All patches sit at Julia's wet level, which matched the dry level by ear on this Arachnid. Julia's `WET_GAIN` is +1 dB. To check a level, turn Amount to zero and switch Mix between fully dry and fully wet. Do not check it at Mix noon. There the wet and dry signals cancel at some frequencies, which sounds thinner whatever the levels are.
-
-## Hardware
-
-- A CH341A USB programmer, the common black board with a ZIF socket.
-- The 24LC32A runs on 2.5 V to 5.5 V. The 5 V logic on the black CH341A board is safe for it.
-
-## One-time setup on macOS
+## Setup
 
 ```sh
 brew install libusb pipx
@@ -54,63 +51,60 @@ Run these commands from this repo. `~/.local/bin` must be on `PATH`. Run `pipx e
 
 1. Unplug the pedal's power. Pull the EEPROM out of its socket, and note which way the notch faces.
 2. Put the chip in the CH341A's ZIF socket at the position the board marks for 24xx chips. Pin 1, at the notch, goes where the silkscreen puts pin 1.
-3. Plug the CH341A into the Mac. Check that it shows up in programmer mode with product ID `0x5512`. Run `system_profiler SPUSBDataType | grep -B3 -A3 5512`. Product ID `0x5523` means the board is in serial mode, and its jumper is in the wrong position.
-4. The first time you use a chip, save what is on it. Every later image is built on this file:
+3. Plug the CH341A into the Mac. Check that it shows up in programmer mode with product ID `0x5512`:
 
    ```sh
-   ch341eeprom -v -s 24c32 -r banks/base.bin
+   system_profiler SPUSBDataType | grep -B3 -A3 5512
    ```
 
-5. Choose the eight patches and flash them:
+   Product ID `0x5523` means the board is in serial mode, and its jumper is in the wrong position.
+4. The first time, save what is on the chip, so you can put it back later. git ignores `original.bin`.
 
    ```sh
-   make gui
+   ch341eeprom -s 24c32 -r original.bin
    ```
 
-   This opens the Arachnid site at http://localhost:8737, with two tabs. Flash lists every patch by category. Drag a patch into one of the eight Mode slots, or pick a Mode in the patch's menu. Select a patch or a slot to read and rate it. On the chip shows the eight patches on the chip. Every patch card has a 1 to 5 star rating and a notes box. See [Ratings and notes](#ratings-and-notes).
+5. Flash a bank:
 
-   Flash builds `build/bank.bin` from `banks/base.bin` with each patch in its slot, writes the chip, verifies it, and reads it back. The new order then goes into the Makefile's `PATCHES` line, and the patch sheet in `docs/` is rewritten. The site refuses a chip that reads as one repeated byte, because that is a missing chip or a blank one. Stop it with Ctrl-C.
+   ```sh
+   make flash                    # the Glitch bank
+   make flash BANK=modulation
+   make flash PATCHES="parting shards cloud tide tempofreeze julia phaser tremolo"
+   ```
 
-   Every patch card also has a Listen panel. See [Listening to a patch](#listening-to-a-patch).
-
-   `make flash` does the same from the terminal with the order in the Makefile. It runs the full simulator check first, which takes over 20 minutes.
+   `make flash` runs every simulator check first, which takes many minutes, then writes the chip and verifies it. The flasher below skips the checks and takes seconds.
 6. Put the chip back in the pedal with the notch facing the same way as before.
 
-To restore the chip to how it was, run `ch341eeprom -s 24c32 -w banks/base.bin`.
+To put the original programs back, run `ch341eeprom -s 24c32 -w original.bin`.
 
-## Ratings and notes
-
-The site saves each card's stars and notes to `notes.json` in the repo folder. git ignores `notes.json`, because the repo is public and the notes are personal. Without a `notes.json`, the site starts with no notes and creates the file at the first save.
-
-To keep the notes in a private place, such as a private backup repo, move the file there and link it back:
+## The flasher
 
 ```sh
-mv notes.json ~/private/fv1-notes.json
-ln -s ~/private/fv1-notes.json notes.json
+make gui
 ```
 
-The site writes through the link, so the link stays in place.
+This opens the flasher at http://localhost:8737. Load a bank or drag patches into the eight Mode slots, and press Flash chip. The flasher builds the image, writes the chip, verifies it, and reads it back. It refuses a chip that reads as one repeated byte, because that is a missing chip or a blank one. On the chip shows what you last flashed. Stop the flasher with Ctrl-C.
 
-## Listening to a patch
+![The flasher, with the Glitch bank in the Mode slots](docs/img/flasher.png)
 
-![A patch card with its rating, notes, Listen panel and knob ranges](docs/img/patch-card.png)
+Every patch card in the flasher has a 1 to 5 star rating and a notes box. They are saved to `notes.json`, which git ignores. The patch list shows the patches to rate, your picks of 3 stars or more, or all of them. A rating remembers the code it rated, so when a patch's code changes, the flasher marks the rating as changed and lists the patch to rate again. To keep your notes somewhere else, move the file and link it back. The flasher writes through the link:
 
-Each patch card on the site has a Listen panel. Pick a clip, load one of the card's presets or set Rate, Time, Amount and Mix, and press Play. The site runs the clip through `tools/fv1sim.py` and plays the result. The simulator renders about one second of audio per second, so an 8 s clip takes about 10 s. A Mix change on the same settings plays at once.
+```sh
+mv notes.json ~/backup/mischief-notes.json
+ln -s ~/backup/mischief-notes.json notes.json
+```
 
-Two clips are built in: a Karplus-Strong guitar phrase and a saw-synth pad. Put your own clips, such as a DI guitar recording, in `samples/`. Any format `afconvert` reads works, and only the first 10 s play. Every clip is scaled to a peak of -15 dBFS, the level a guitar through a pedalboard peaks at in the Arachnid's FV-1. Dry and wet get the same playback gain.
+### Listening before you flash
 
-From the terminal, `python3 tools/listen.py parting guitar 0.5 0.6 0.5 1` writes `build/listen.wav`. The knobs are Rate, Time, Amount and Mix, from 0 to 1.
+Each card in the flasher can play a clip through the patch in the simulator, at a preset or at knob settings you choose. Two clips are built in: a Karplus-Strong guitar phrase and a saw-synth pad. Put your own clips, such as a DI guitar recording, in `samples/`, which git ignores. Any format `afconvert` reads works, and the first 10 s play. Every clip is scaled to peak at -15 dBFS, the level a guitar through a pedalboard reaches the FV-1 at. The simulator renders about one second of audio per second.
 
-The simulator does not match the chip for every pattern, so a patch that sounds right here can still fail on the pedal.
+From a terminal, `python3 tools/listen.py parting guitar 0.5 0.6 0.5 1` writes `build/listen.wav`. The knobs are Rate, X, Amount and Mix, from 0 to 1.
 
-## Adding a patch
+## Writing a patch
 
-Write an `.asm` file in `patches/`. Give it an entry in `tools/guide.py` with one of the `GROUPS`, its knob rows and three presets. The patch sheet and the site read that entry. Add a check for the patch to `CHECKS` in `tools/fv1sim.py`, and run it with `python3 tools/fv1sim.py name`. `tools/fv1sim.py` runs the assembled machine code with the FV-1's fixed-point rules, because a wrong sign or scale on the FV-1 is only audible after a chip swap. Run `make check` for every patch, which takes over 20 minutes.
+1. Write `patches/name.asm`. Its header comment states the idea, lists the controls with their ranges, and explains the code. Each range is an `equ` at the top of the file. Set the wet level so that switching Mix between fully dry and fully wet, with Amount at zero, keeps the same loudness. Julia Sine is the reference, and other patches' `WET_GAIN` comments compare with it. Do not judge a level at Mix noon, where wet and dry cancel at some frequencies.
+2. Add an entry to `patches()` in `tools/guide.py` with its group, knob rows and three presets, and add its key to `ORDER`. The catalogue and the flasher read that entry, and compute every knob value from the patch's `equ` constants. When the patch misbehaves on the pedal, give it an `issue` that says how, and the card shows it under Known issue.
+3. Add a check to `CHECKS` in `tools/fv1sim.py`, and run it with `python3 tools/fv1sim.py name`. `fv1sim.py` runs the assembled machine code with the FV-1's fixed-point rules, because a wrong sign or scale is otherwise only audible after a chip swap.
+4. Run `make check` for every patch, and `make docs` to rebuild the catalogue in `docs/`.
 
-A patch that passes the simulator can still be silent on the chip. Bloom passed in four versions and was silent on the pedal in all four. `AGENTS.md` names the pattern that caused it.
-
-## Changing the repo
-
-`main` is protected. Every change goes through a pull request from a branch, and pull requests merge by squash only. Commits on `main` must be signed, and `main` cannot be force-pushed or deleted. A pull request needs no approval, but every review thread on it must be resolved before it merges. A merged branch is deleted on GitHub.
-
-Run `make docs` before you commit a change to a patch or to `tools/guide.py`, so the patch sheet matches the patches.
+A patch that passes the simulator can still fail on the chip. `AGENTS.md` names a pattern that did.

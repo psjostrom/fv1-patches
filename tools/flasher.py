@@ -1,24 +1,27 @@
-"""The Arachnid site: arrange and flash the chip, read every patch, and rate it.
+"""The Mischief flasher: arrange and flash the chip, read every patch, and rate it.
 
-Choosing what goes on the chip meant editing the Makefile's PATCHES line,
-building the bank, and running ch341eeprom by hand, and the patch notes lived
-in separate pages. This server is one site with two tabs. Flash has eight
-slots to drag patches into and a Flash button. It lists every patch by
-category, and each patch has a menu that puts it in a slot, so no patch has
-to be dragged up the page. On the chip shows the eight patches on the chip,
-in Mode order. Every patch card carries a 1 to 5 star rating and a notes box,
-saved to notes.json, so each card shows the same notes. git ignores
-notes.json, so the notes stay private. Every
-card also plays a clip through the patch at the knob settings chosen on it,
-rendered by tools/listen.py.
+Flashing by hand means building an image with make and running ch341eeprom
+with the right flags. This server is one site with two tabs. Flash has eight
+slots, a button for each bank in banks/, and a Flash button. It lists every
+patch by category, and each patch has a menu that puts it in a slot, so no
+patch has to be dragged up the page. On the chip shows the eight patches
+last flashed from this site, in Mode order. Every patch card carries a 1 to
+5 star rating and a notes box, saved to notes.json. git ignores notes.json,
+so the notes stay private. Every card also plays a clip through the patch at
+the knob settings chosen on it, rendered by tools/listen.py.
 
-Flashing builds the bank with the Makefile's own rule, probes the chip,
+A rating stores a hash of the patch's code, without its comments. When the
+code changes, the hash no longer matches, and the site marks the rating as
+changed since rated. The patch list filters to the patches to rate, the ones
+rated 3 stars or more, or all of them.
+
+Flashing builds the image with the Makefile's own rule, probes the chip,
 writes it, verifies it and reads it back. Only a flash that reads back right
-becomes the new PATCHES line, and the patch sheet in docs/ is rewritten to
-match.
+is saved to build/chip.txt, which git ignores.
 
 Run it with `make gui`. It listens on localhost only.
 """
+import hashlib
 import html
 import json
 import os
@@ -36,7 +39,8 @@ import listen
 
 PORT = 8737
 HOSTS = {'localhost:%d' % PORT, '127.0.0.1:%d' % PORT}
-BANK = Path('build/bank.bin')
+IMAGE = Path('build/bank.bin')
+CHIP = Path('build/chip.txt')
 NOTES = Path('notes.json')
 NOTE_MAX = 2000
 
@@ -59,8 +63,8 @@ def sh(*cmd):
 
 
 def flash(keys):
-    sh('make', '-B', str(BANK), 'PATCHES=' + ' '.join(keys))
-    log = ['Built %s: %s' % (BANK, ' '.join(keys))]
+    sh('make', '-B', str(IMAGE), 'PATCHES=' + ' '.join(keys))
+    log = ['Built %s: %s' % (IMAGE, ' '.join(keys))]
     with tempfile.TemporaryDirectory() as tmp:
         # With no chip in the clip, the programmer reads one byte value over
         # and over. A blank chip reads the same, so neither gets written.
@@ -69,16 +73,22 @@ def flash(keys):
         if len(set(before.read_bytes())) == 1:
             raise FlashError('The chip reads as one repeated byte, so it is missing, badly seated, or blank. '
                              'Nothing was written.')
-        log.append(sh('ch341eeprom', '-s', '24c32', '-w', str(BANK)))
-        log.append(sh('ch341eeprom', '-s', '24c32', '-V', str(BANK)))
+        log.append(sh('ch341eeprom', '-s', '24c32', '-w', str(IMAGE)))
+        log.append(sh('ch341eeprom', '-s', '24c32', '-V', str(IMAGE)))
         after = Path(tmp, 'after.bin')
         sh('ch341eeprom', '-s', '24c32', '-r', str(after))
-        if after.read_bytes() != BANK.read_bytes():
+        if after.read_bytes() != IMAGE.read_bytes():
             raise FlashError('The chip does not read back as written. Flash it again.')
-    log.append('Read back %d bytes, identical to %s' % (len(BANK.read_bytes()), BANK))
-    guide.set_mode_order(keys)
-    guide.main()
+    log.append('Read back %d bytes, identical to %s' % (len(IMAGE.read_bytes()), IMAGE))
+    CHIP.write_text('\n'.join(keys) + '\n')
     return log
+
+
+def read_chip():
+    try:
+        return CHIP.read_text().split()
+    except FileNotFoundError:
+        return []
 
 
 def read_notes():
@@ -88,10 +98,20 @@ def read_notes():
         return {}
 
 
-def save_note(key, stars, note):
+def code_hash(key):
+    """A hash of the patch's code, so a change to a comment changes nothing."""
+    lines = (line.split(';')[0].strip() for line in open('patches/%s.asm' % key))
+    return hashlib.sha1('\n'.join(line for line in lines if line).encode()).hexdigest()[:12]
+
+
+def save_note(key, stars, note, rated):
+    """Save a rating and its note. A rating stamps the code it rated, and a note edit keeps the stamp."""
     notes = read_notes()
     if stars or note.strip():
+        code = code_hash(key) if rated else notes.get(key, {}).get('code')
         notes[key] = {'stars': stars, 'note': note}
+        if stars and code:
+            notes[key]['code'] = code
     else:
         notes.pop(key, None)
     # Write a new file and move it into place, so a crash never leaves half a file.
@@ -105,16 +125,16 @@ def save_note(key, stars, note):
 
 def page():
     e = html.escape
-    every = guide.patches()[::-1]  # newest first
+    every = guide.patches()
     modes = ''.join('<option value="%d"></option>' % i for i in range(8))  # renderTiles() labels them
     tiles = ''.join(
-        '<h3 class="label">%s</h3><div class="tiles">%s</div>' % (e(g), ''.join(
+        '<div class="shelf"><h3 class="label">%s</h3><div class="tiles">%s</div></div>' % (e(g), ''.join(
             '<div class="tile" data-key="%s"><button class="pick" type="button" draggable="true">'
             '<b>%s</b><span>%s</span><span class="rate"></span></button>'
-            '<select aria-label="Mode for %s"><option value="">Not on chip</option>%s</select></div>'
+            '<select aria-label="Mode for %s"><option value="">No slot</option>%s</select></div>'
             % (e(p['key']), e(p['name']), e(p['kind']), e(p['name']), modes)
             for p in every if p['group'] == g))
-        for g in guide.GROUPS)
+        for g, _ in guide.GROUPS)
     slots = ''.join(
         '<li class="slot" data-slot="%d" tabindex="0"><span class="label">Mode %d</span>'
         '<b class="slot-name"></b><span class="slot-kind"></span>'
@@ -122,16 +142,17 @@ def page():
         for i in range(8))
     data = json.dumps({
         'patches': {p['key']: {'name': p['name'], 'kind': p['kind'],
-                               'card': guide.card(p, None, 'shelved'),
+                               'card': guide.card(p, guide.places(p['key'])),
                                'presets': [[n, guide.knob(r), guide.knob(t), guide.knob(a), guide.knob(m)]
                                            for n, r, a, t, m in p['presets']]}
                     for p in every},
         'clips': listen.clips(),
-        'chip': guide.mode_order(),
+        'chip': read_chip(),
+        'banks': [[title, keys] for _, title, _, keys in guide.banks()],
         'notes': read_notes(),
+        'code': {p['key']: code_hash(p['key']) for p in every},
     }).replace('</', '<\\/')
-    head = guide.HEAD.replace('<meta name="claude:viewport-fit-sides" content="cover">\n', '')
-    return (TEMPLATE.replace('{head}', head).replace('{recipe}', guide.RECIPE).replace('{slots}', slots)
+    return (TEMPLATE.replace('{head}', guide.FONTS).replace('{slots}', slots)
             .replace('{tiles}', tiles).replace('{data}', data))
 
 
@@ -170,11 +191,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(False, 'The request was not understood.')
         known = {p['key'] for p in guide.patches()}
         if self.path == '/notes':
-            key, stars, note = body.get('key'), body.get('stars'), body.get('note')
+            key, stars, note, rated = body.get('key'), body.get('stars'), body.get('note'), body.get('rated')
             if (key not in known or type(stars) is not int or not 0 <= stars <= 5
-                    or not isinstance(note, str) or len(note) > NOTE_MAX):
+                    or not isinstance(note, str) or len(note) > NOTE_MAX or type(rated) is not bool):
                 return self.answer(False, 'Not saved: the note was not understood.')
-            save_note(key, stars, note)
+            save_note(key, stars, note, rated)
             return self.answer(True, 'Saved')
         if self.path == '/listen':
             key, clip, knobs = body.get('key'), body.get('clip'), body.get('knobs')
@@ -204,10 +225,13 @@ TEMPLATE = '''<!doctype html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Arachnid</title>
+<title>Mischief flasher</title>
 <link rel="icon" href="data:,">
 {head}<style>
-main { max-width: 1120px; }
+main, .hero { max-width: 1120px; }
+.hero { padding-bottom: 0; }
+.hero h1 { font-size: clamp(3rem, 10vw, 4.5rem); }
+.label { font: 500 0.72rem var(--mono); letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); }
 button { font: inherit; color: inherit; }
 .tabs { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; border-bottom: 3px solid var(--fg); }
 .tabs [role="tab"] { min-height: 48px; padding: 6px 8px; border: 0; border-radius: 6px 6px 0 0; background: transparent; color: var(--muted); font: 800 1.35rem/1 var(--display); text-transform: uppercase; letter-spacing: 0.02em; cursor: pointer; }
@@ -215,15 +239,16 @@ button { font: inherit; color: inherit; }
 [role="tabpanel"] { display: grid; gap: 22px; }
 [role="tabpanel"][hidden] { display: none; }
 .cards { display: grid; gap: 18px; }
-.bank { display: grid; gap: 14px; }
-.bank-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-.bank-head h2 { margin-right: auto; }
+.slotbox { display: grid; gap: 14px; }
+.slotbox-head { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.slotbox-head h2 { margin-right: auto; }
+#bank-buttons { display: flex; flex-wrap: wrap; gap: 10px; }
 .btn { min-height: 44px; padding: 8px 16px; border: 2px solid var(--fg); border-radius: 6px; background: var(--face); font-weight: 700; cursor: pointer; }
 .btn.primary { background: var(--fg); color: var(--bg); }
 .btn.armed { background: var(--ink-7); border-color: var(--ink-7); color: #fff; }
 .btn:disabled { opacity: 0.4; cursor: not-allowed; }
 .btn:focus-visible, .close:focus-visible, .pick:focus-visible, .tile select:focus-visible, .slot:focus-visible, .clear:focus-visible, [role="tab"]:focus-visible, .star:focus-visible { outline: 3px solid var(--ink-5); outline-offset: 2px; }
-.slots { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.modes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
 .slot { position: relative; min-height: 92px; min-width: 0; padding: 10px 34px 10px 12px; border: 2px dashed var(--line); border-radius: 6px; background: var(--face); display: grid; align-content: start; gap: 3px; }
 .slot.filled { border-style: solid; border-color: var(--fg); cursor: grab; }
 .slot.changed .label::after { content: " · new"; color: var(--ink-8); }
@@ -249,6 +274,12 @@ button { font: inherit; color: inherit; }
 .pick b { font-family: var(--display); font-size: 1.2rem; text-transform: uppercase; line-height: 1.05; }
 .pick span { font-size: 0.78rem; color: var(--muted); }
 .pick .rate { color: var(--ink-8); font-size: 0.9rem; letter-spacing: 1px; }
+.tile.stale .rate::after, .stale-note { font: 500 0.68rem var(--mono); letter-spacing: 0.06em; text-transform: uppercase; color: var(--warn); }
+.tile.stale .rate::after { content: " Changed"; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px; }
+.filters .btn[aria-pressed="true"] { background: var(--fg); color: var(--bg); }
+.filters .btn span { font: 0.8rem var(--mono); margin-left: 4px; opacity: 0.8; }
+.shelf[hidden], .tile[hidden] { display: none; }
 .tile select { width: 100%; min-height: 36px; padding: 4px 6px; border: 1px solid var(--line); border-radius: 4px; background: var(--bg); color: var(--fg); font: 0.85rem var(--body); cursor: pointer; }
 .tile.on select { border-color: var(--fg); font-weight: 700; }
 .sheet { width: min(760px, calc(100% - 32px)); max-width: none; max-height: calc(100% - 32px); padding: 0; border: 0; background: transparent; color: var(--fg); overflow: auto; overscroll-behavior: contain; }
@@ -273,17 +304,17 @@ button { font: inherit; color: inherit; }
 .listen audio { width: 100%; }
 .listen select:focus-visible, .knobs input:focus-visible { outline: 3px solid var(--ink-5); outline-offset: 2px; }
 @media (max-width: 820px) {
-  .slots, .knobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .modes, .knobs { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .tabs [role="tab"] { font-size: 1.1rem; }
 }
 </style>
 </head>
 <body>
+<header class="hero">
+  <p class="eyebrow">Mischief</p>
+  <h1>Flasher</h1>
+</header>
 <main>
-  <header>
-    <span class="label">PedalPCB Arachnid · Spin FV-1 · 24LC32A</span>
-    <h1>Arachnid</h1>
-  </header>
 
   <nav class="tabs" role="tablist" aria-label="Views">
     <button role="tab" type="button" id="tab-flash" aria-controls="flash">Flash</button>
@@ -291,27 +322,34 @@ button { font: inherit; color: inherit; }
   </nav>
 
   <section id="flash" role="tabpanel" aria-labelledby="tab-flash">
-    <p class="lede">Put patches in the eight Mode slots, then flash. Put the EEPROM in the programmer first.</p>
-    <section class="bank" aria-labelledby="bank-h">
-      <div class="bank-head">
+    <p class="lede">Fill the eight Mode slots with a bank or with your own picks, put the EEPROM in the programmer, and flash.</p>
+    <section class="slotbox" aria-labelledby="bank-h">
+      <div class="slotbox-head">
         <h2 id="bank-h">Slots</h2>
+        <span id="bank-buttons"></span>
         <button class="btn" id="reset" type="button">Undo changes</button>
         <button class="btn primary" id="flash-btn" type="button">Flash chip</button>
       </div>
-      <ol class="slots">{slots}</ol>
+      <ol class="modes">{slots}</ol>
       <p class="status" id="status" role="status" aria-live="polite"></p>
       <pre class="log" id="log" hidden></pre>
     </section>
     <section class="library" id="library" aria-labelledby="lib-h">
       <h2 id="lib-h">Patches</h2>
       <p class="hint">Pick a Mode in a patch's menu, or drag the patch onto a slot. Drag a slot back here, or use its &times;, to empty it. Select a patch or a slot to read and rate it.</p>
+      <div class="filters" role="group" aria-label="Show">
+        <button class="btn small" type="button" data-filter="rate">To rate<span></span></button>
+        <button class="btn small" type="button" data-filter="picks">My picks<span></span></button>
+        <button class="btn small" type="button" data-filter="all">All<span></span></button>
+      </div>
+      <p class="hint" id="empty" hidden></p>
       {tiles}
     </section>
   </section>
 
   <section id="chip" role="tabpanel" aria-labelledby="tab-chip" hidden>
-    <p class="lede">The eight patches on the chip, in Mode order, as last flashed.</p>
-{recipe}    <div class="cards" id="chip-cards"></div>
+    <p class="lede" id="chip-lede"></p>
+    <div class="cards" id="chip-cards"></div>
   </section>
 
   <dialog class="sheet" id="sheet" aria-label="About the patch">
@@ -341,8 +379,17 @@ const saveTimers = {};
 
 function name(key) { return DATA.patches[key] ? DATA.patches[key].name : key; }
 function note(key) { return NOTES[key] || { stars: 0, note: '' }; }
+// A rating is changed when the patch's code no longer matches the code it rated.
+function changed(key) { const n = note(key); return n.stars > 0 && !!n.code && n.code !== DATA.code[key]; }
+const FILTERS = {
+  rate: key => !note(key).stars || changed(key),
+  picks: key => note(key).stars >= 3 && !changed(key),
+  all: () => true,
+};
+const EMPTY = { rate: 'Every patch has a current rating.', picks: 'No patch has 3 stars or more yet.', all: '' };
+let filter = FILTERS[localStorage.getItem('filter')] ? localStorage.getItem('filter') : 'all';
 
-// A card from the patch sheet, with its Mode badge when it is on the chip,
+// A card from the catalogue, tagged with its Mode when it is on the chip,
 // and the rating and notes box under its title.
 function cardEl(key) {
   const wrap = document.createElement('div');
@@ -350,10 +397,13 @@ function cardEl(key) {
   const card = wrap.firstElementChild;
   const mode = chip.indexOf(key) + 1;
   if (mode) {
-    card.classList.replace('shelved', 'p' + mode);
-    const badge = card.querySelector('.mode');
-    badge.textContent = mode;
-    badge.setAttribute('aria-label', 'Mode position ' + mode);
+    const head = card.querySelector('.head');
+    let tags = head.querySelector('.tags');
+    if (!tags) { tags = document.createElement('div'); tags.className = 'tags'; head.append(tags); }
+    const tag = document.createElement('span');
+    tag.className = 'tag';
+    tag.textContent = 'On the chip · Mode ' + mode;
+    tags.prepend(tag);
   }
   const rating = ratingEl(key);
   card.querySelector('.head').after(rating);
@@ -390,7 +440,7 @@ function listenEl(key) {
   row.append(menu);
   const knobs = document.createElement('div');
   knobs.className = 'knobs';
-  const inputs = ['Rate', 'Time', 'Amount', 'Mix'].map(label => {
+  const inputs = ['Rate', 'X', 'Amount', 'Mix'].map(label => {
     const wrap = document.createElement('label');
     const input = document.createElement('input');
     input.type = 'range';
@@ -478,19 +528,23 @@ function ratingEl(key) {
   text.setAttribute('aria-label', 'Notes on ' + name(key));
   text.value = note(key).note;
   text.addEventListener('input', () => {
-    NOTES[key] = { stars: note(key).stars, note: text.value };
-    save(key, 600);
+    NOTES[key] = { ...note(key), note: text.value };
+    save(key, 600, false);
   });
+  const stale = document.createElement('p');
+  stale.className = 'stale-note';
+  stale.textContent = 'Changed since you rated it. Rate it again.';
   const saved = document.createElement('span');
   saved.className = 'saved';
   saved.setAttribute('aria-live', 'polite');
-  box.append(stars, text, saved);
+  box.append(stale, stars, text, saved);
   paintStars(box, key);
   return box;
 }
 
 function paintStars(box, key) {
   const stars = note(key).stars;
+  box.querySelector('.stale-note').hidden = !changed(key);
   box.querySelectorAll('.star').forEach(b => {
     const n = Number(b.dataset.n);
     b.classList.toggle('on', n <= stars);
@@ -498,20 +552,23 @@ function paintStars(box, key) {
   });
 }
 
-// Selecting the rating a patch already has clears it.
+// Selecting the rating a patch already has clears it, unless the rating is
+// changed since rated: then the same rating confirms it for the new code.
 function rate(key, n) {
-  NOTES[key] = { stars: note(key).stars === n ? 0 : n, note: note(key).note };
+  const stars = note(key).stars === n && !changed(key) ? 0 : n;
+  NOTES[key] = { stars, note: note(key).note };
+  if (stars) NOTES[key].code = DATA.code[key];
   document.querySelectorAll('.rating[data-key="' + key + '"]').forEach(box => paintStars(box, key));
   renderTiles();
-  save(key, 0);
+  save(key, 0, true);
 }
 
-function save(key, delay) {
+function save(key, delay, rated) {
   clearTimeout(saveTimers[key]);
   saveTimers[key] = setTimeout(async () => {
     let text;
     try {
-      const r = await fetch('/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, stars: note(key).stars, note: note(key).note }) });
+      const r = await fetch('/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, stars: note(key).stars, note: note(key).note, rated }) });
       text = (await r.json()).message;
     } catch (err) {
       text = 'Not saved: the flasher is not running.';
@@ -527,7 +584,13 @@ function showTab(tab) {
     document.getElementById(t).hidden = t !== tab;
     document.getElementById('tab-' + t).setAttribute('aria-selected', String(t === tab));
   });
-  if (tab === 'chip') document.getElementById('chip-cards').replaceChildren(...chip.filter(Boolean).map(cardEl));
+  if (tab === 'chip') {
+    const keys = chip.filter(Boolean);
+    document.getElementById('chip-lede').textContent = keys.length
+      ? 'The eight patches last flashed from this site, in Mode order.'
+      : 'Nothing has been flashed from this site yet.';
+    document.getElementById('chip-cards').replaceChildren(...keys.map(cardEl));
+  }
   history.replaceState(null, '', '#' + tab);
 }
 
@@ -558,8 +621,18 @@ function renderTiles() {
     t.classList.toggle('on', i >= 0);
     menu.value = i >= 0 ? String(i) : '';
     t.querySelector('.rate').textContent = '\\u2605'.repeat(stars);
-    t.querySelector('.rate').setAttribute('aria-label', stars ? stars + ' of 5 stars' : '');
+    t.querySelector('.rate').setAttribute('aria-label', !stars ? '' : stars + ' of 5 stars' + (changed(key) ? ', changed since rated' : ''));
+    t.classList.toggle('stale', changed(key));
+    t.hidden = !FILTERS[filter](key);
   });
+  document.querySelectorAll('.shelf').forEach(s => { s.hidden = !s.querySelector('.tile:not([hidden])'); });
+  document.querySelectorAll('[data-filter]').forEach(b => {
+    b.setAttribute('aria-pressed', String(b.dataset.filter === filter));
+    b.querySelector('span').textContent = tiles.filter(t => FILTERS[b.dataset.filter](t.dataset.key)).length;
+  });
+  const empty = document.getElementById('empty');
+  empty.textContent = EMPTY[filter];
+  empty.hidden = tiles.some(t => !t.hidden);
 }
 
 function render() {
@@ -658,7 +731,22 @@ closeBtn.addEventListener('click', () => sheet.close());
 sheet.addEventListener('close', stopAudio);
 sheet.addEventListener('click', e => { if (e.target === sheet) sheet.close(); });
 
+document.querySelectorAll('[data-filter]').forEach(b => b.addEventListener('click', () => {
+  filter = b.dataset.filter;
+  localStorage.setItem('filter', filter);
+  renderTiles();
+}));
+
 resetBtn.addEventListener('click', () => { slots = chip.slice(); status(''); render(); });
+
+DATA.banks.forEach(([title, keys]) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'btn';
+  b.textContent = 'Load ' + title;
+  b.addEventListener('click', () => { slots = keys.slice(); status(''); render(); });
+  document.getElementById('bank-buttons').append(b);
+});
 
 flashBtn.addEventListener('click', async () => {
   if (!armed) {

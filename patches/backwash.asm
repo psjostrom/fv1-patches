@@ -1,20 +1,20 @@
 ; Backwash: a grain cloud where every grain plays backwards.
 ;
 ; Two grains take turns replaying slices of the last second, each from a
-; random point behind the playhead, as in Drift. Every grain plays its slice
-; backwards with a long fade in and out, so notes swell in reversed and blur
-; into each other. Each grain plays with the odds that Rate sets, so the
-; cloud runs from sparse swells to a full cloud. Amount feeds the cloud back
-; through two diffusers, so the reversed swells smear into a wash. A slow wow
-; drifts the pitch a few cents, like tape. The program outputs only the
-; cloud. Mix at noon floats it under the guitar, and Mix fully wet is the
-; cloud alone.
+; random point behind the playhead. Every grain plays its slice backwards with
+; a long fade in and out, so notes swell in reversed and blur into each other.
+; Each grain plays with the odds that Amount sets, so the cloud runs from
+; sparse swells to a full cloud. X feeds the cloud back through two diffusers,
+; so the reversed swells smear into a wash. A slow wow drifts the pitch a few
+; cents, like tape. The program outputs only the cloud. Mix at noon floats it
+; under the guitar, and Mix fully wet is the cloud alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   density: the odds that a grain plays, 50 %
+;   Control 1 (POT0)  Rate   grain length, 300 ms at 7:00 to 72 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      wash: feedback up to 90 %
+;   Control 3 (POT2)  Amount density: the odds that a grain plays, 50 %
 ;                            to 100 %, 75 % at noon
-;   Control 2 (POT1)  Time   grain length, 72 ms to 300 ms, exponential
-;   Control 3 (POT2)  Amount wash: feedback up to 90 %
 ;
 ; The cloud reaches 86 ms back, and grains start up to 40 % either side of
 ; that. A grain starts at its scattered point and moves two samples further
@@ -28,12 +28,12 @@
 ; the sub-sample part sits in the low 12 bits. The wow line sits at the top
 ; of delay memory.
 
-	equ	INC_LO		-0.7621		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Time)):
-	equ	INC_SPAN	-0.1293		; 72 ms grains to 300 ms grains, 147 ms at noon
+	equ	INC_LO		-0.8906		; phase step = 2 ^ (16 * (INC_LO + INC_SPAN * Rate)):
+	equ	INC_SPAN	0.12854		; 300 ms grains at 7:00 to 72 ms grains at full, 147 ms at noon
 	equ	REACH		0.08641		; how far back the cloud reaches, 86 ms
 	equ	SCATTER		0.4
-	equ	P_LO		0.5		; odds that a grain plays: P_LO + P_SPAN * Rate,
-	equ	P_SPAN		0.51		; every grain from Rate 0.99
+	equ	P_LO		0.5		; odds that a grain plays: P_LO + P_SPAN * Amount,
+	equ	P_SPAN		0.51		; every grain from Amount 0.99
 	equ	FB_MAX		0.9
 	equ	WOW_INC		90		; 0.7 Hz: 0.7 / 32768 * 0.5 * 2^23
 	equ	CENTRE		0.0234375	; 48 samples, d / 2048
@@ -77,7 +77,7 @@
 	wrax	rnd,0
 
 	; The input and the diffused cloud go into the buffer. The feedback turns
-	; down as the cloud gets loud: Amount * FB_MAX * (1 - 2 * output level),
+	; down as the cloud gets loud: X * FB_MAX * (1 - 2 * output level),
 	; never below zero.
 main:	ldax	fb
 	absa
@@ -87,7 +87,7 @@ main:	ldax	fb
 	sof	1.0,0.999
 	skp	GEZ,fbok
 	clr
-fbok:	mulx	POT2
+fbok:	mulx	POT1
 	sof	FB_MAX,0
 	mulx	fb
 	rda	ap1#,K_AP
@@ -115,13 +115,13 @@ rdone:	wrax	rnd,0
 	; scaled to match.
 	ldax	rnd
 	and	0x00fe00
-	rdax	POT0,-P_SPAN/128
+	rdax	POT2,-P_SPAN/128
 	sof	1.0,-P_LO/128
 	and	0x800000
 	sof	-1.0,0
 	wrax	on,0
 
-	ldax	POT1
+	ldax	POT0
 	sof	INC_SPAN,INC_LO
 	exp	1.0,0
 	wrax	inc,0

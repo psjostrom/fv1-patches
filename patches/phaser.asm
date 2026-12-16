@@ -8,7 +8,7 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   LFO speed
-;   Control 2 (POT1)  Time   where the sweep sits, low to high
+;   Control 2 (POT1)  X      where the sweep sits, low to high
 ;   Control 3 (POT2)  Amount sweep width, up to 3 octaves either way
 ;
 ; Each stage is H(z) = (a + 1/z) / (1 + a/z), with a = p - 1. For small p the
@@ -17,7 +17,7 @@
 ; where an accumulator value of x means 2 ^ (16 x).
 
 	equ	CENTRE_LO	-0.3125		; log2(p) / 16 = -5, p = 0.031, 163 Hz
-	equ	CENTRE_SPAN	0.1875		; full Time is log2(p) = -2, p = 0.25, 1.3 kHz
+	equ	CENTRE_SPAN	0.1875		; full X is log2(p) = -2, p = 0.25, 1.3 kHz
 	equ	DEPTH_MAX	0.1875		; full Amount sweeps +- 3 octaves, noon +- 1.5 like a Phase 90
 	equ	RATE_LO		0.2154		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.7061		; 0.1 Hz to 7.8 Hz, Julia's range

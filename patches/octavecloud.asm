@@ -1,23 +1,23 @@
 ; Octave Down Cloud: a diffuse grain wash where a rare grain plays an octave down.
 ;
 ; Two grains take turns replaying slices of the last second, each from a
-; random point behind the playhead, as in Haze. Each grain plays with the
-; odds that Rate sets, so the wash runs from sparse grains to a full bed.
-; Each new grain may play at half speed instead, an octave down, with the
-; odds that Amount sets. One octave grain in eight plays at double speed
-; instead, an octave up, as a glitch. The wash feeds back through four
-; diffusers, so the grains blur into a smooth bed, and an octave grain that
-; feeds back can drop once more, two octaves down. The program outputs only
-; the wash. Mix at noon floats it under the guitar, and Mix fully wet is the
-; wash alone.
+; random point behind the playhead. Each grain plays with the odds that Amount
+; sets, so the wash runs from sparse grains to a full bed. Each new grain may
+; play at half speed instead, an octave down, with the odds that X sets.
+; One octave grain in eight plays at double speed instead, an octave up, as a
+; glitch. The wash feeds back through four diffusers, so the grains blur into
+; a smooth bed, and an octave grain that feeds back can drop once more, two
+; octaves down. The program outputs only the wash. Mix at noon floats it under
+; the guitar, and Mix fully wet is the wash alone.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   density: the odds that a grain plays, 25 %
-;                            to 100 %
-;   Control 2 (POT1)  Time   grain length, 50 ms to 400 ms, exponential
-;   Control 3 (POT2)  Amount the odds that a grain is an octave grain: none,
+;   Control 1 (POT0)  Rate   grain length, 400 ms at 7:00 to 50 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      the odds that a grain is an octave grain: none,
 ;                            1 in 8 at noon, 1 in 4 at full. One octave
 ;                            grain in eight plays up, the rest play down.
+;   Control 3 (POT2)  Amount density: the odds that a grain plays, 25 %
+;                            to 100 %
 ;
 ; The wash reaches 106 ms back, and grains start up to 80 % either side of
 ; that. Every grain starts one grain length further back than its scattered
@@ -31,12 +31,12 @@
 ; start. A silent grain's window is multiplied by zero. The window is zero
 ; at the start and the end of a grain, so a silent grain makes no click.
 
-	equ	LEN_LO		-0.2701		; grain = 2 ^ (16 * (LEN_LO + LEN_SPAN * Time)) seconds:
-	equ	LEN_SPAN	0.1875		; 50 ms to 400 ms, 141 ms at noon
+	equ	LEN_LO		-0.0826		; grain = 2 ^ (16 * (LEN_LO + LEN_SPAN * Rate)) seconds:
+	equ	LEN_SPAN	-0.1875		; 400 ms at 7:00 to 50 ms at full, 141 ms at noon
 	equ	REACH		0.10604		; how far back the wash reaches, 106 ms
 	equ	SCATTER		0.8
-	equ	P_LO		0.25		; odds that a grain plays: P_LO + P_SPAN * Rate,
-	equ	P_SPAN		0.76		; every grain from Rate 0.99
+	equ	P_LO		0.25		; odds that a grain plays: P_LO + P_SPAN * Amount,
+	equ	P_SPAN		0.76		; every grain from Amount 0.99
 	equ	ODDS_MAX	0.25
 	equ	FEEDBACK	0.5
 	equ	K_AP		0.6		; diffuser allpass coefficient
@@ -122,14 +122,14 @@ rdone:	wrax	rnd,0
 	; scaled to match.
 	ldax	rnd
 	and	0x00fe00
-	rdax	POT0,-P_SPAN/128
+	rdax	POT2,-P_SPAN/128
 	sof	1.0,-P_LO/128
 	and	0x800000
 	sof	-1.0,0
 	wrax	on,0
 
 	; The grain length, and the phase step 0.5 / length = 2 ^ (16 * (-1 - x)).
-	ldax	POT1
+	ldax	POT0
 	sof	LEN_SPAN,LEN_LO
 	wrax	tmp,1.0
 	exp	1.0,0
@@ -146,12 +146,12 @@ rdone:	wrax	rnd,0
 	and	0x7fff00
 	wrax	noff,0
 
-	; With p = Amount * ODDS_MAX, a grain that starts now plays an octave up
+	; With p = X * ODDS_MAX, a grain that starts now plays an octave up
 	; when rnd < p / 8 and an octave down when rnd < p.
 	ldax	rnd
-	rdax	POT2,-ODDS_MAX/8
+	rdax	POT1,-ODDS_MAX/8
 	skp	NEG,up
-	rdax	POT2,-ODDS_MAX*7/8
+	rdax	POT1,-ODDS_MAX*7/8
 	and	0x800000			; -1 for an octave-down grain, else 0
 	sof	-0.00390625,0
 	sof	0.00390625,0			; 2^-16: half a sample further back each sample

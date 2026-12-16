@@ -2,18 +2,18 @@
 ; dense wash.
 ;
 ; Two grains take turns replaying slices of the last second, each from a
-; random point behind the playhead, as in Drift. A slow random tide sets how
-; full the cloud is. At low tide most grains stay silent, and the feedback is
-; low, so you hear sparse, separate fragments. At high tide every grain plays
-; and the cloud feeds back through two diffusers into a wash. The tide wanders
-; on its own, so the texture swells and thins without a pattern. The program
-; outputs only the cloud. Mix at noon floats it under the guitar, and Mix
-; fully wet is the cloud alone.
+; random point behind the playhead. A slow random tide sets how full the cloud
+; is. At low tide most grains stay silent, and the feedback is low, so you
+; hear sparse, separate fragments. At high tide every grain plays and the
+; cloud feeds back through two diffusers into a wash. The tide wanders on its
+; own, so the texture swells and thins without a pattern. The program outputs
+; only the cloud. Mix at noon floats it under the guitar, and Mix fully wet is
+; the cloud alone.
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   how fast the tide moves: its wander smooths
 ;                            over 2 s at 7:00 down to 80 ms at full
-;   Control 2 (POT1)  Time   how far back the cloud reaches, 40 ms to 550 ms,
+;   Control 2 (POT1)  X      how far back the cloud reaches, 40 ms to 550 ms,
 ;                            exponential. Grains start up to 60 % either side.
 ;   Control 3 (POT2)  Amount how far the tide ebbs: none holds it full, a
 ;                            dense wash, and full lets it fall to sparse
@@ -32,7 +32,7 @@
 	equ	R_LO		-0.999		; smoothing k = 2 ^ (16 * (R_LO + R_SPAN * Rate)) per sample:
 	equ	R_SPAN		0.2898		; a 2 s time constant down to 80 ms
 	equ	Q_OFF		0.7664		; a new target with odds k * 4915, one 150 ms grain in samples
-	equ	REACH_LO	-0.2902		; reach = 2 ^ (16 * (REACH_LO + REACH_SPAN * Time)) seconds:
+	equ	REACH_LO	-0.2902		; reach = 2 ^ (16 * (REACH_LO + REACH_SPAN * X)) seconds:
 	equ	REACH_SPAN	0.2363		; 40 ms to 550 ms, 148 ms at noon
 	equ	SCATTER		0.6
 	equ	FB_MAX		0.7

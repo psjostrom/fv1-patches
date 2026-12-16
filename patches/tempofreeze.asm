@@ -5,11 +5,11 @@
 ; freezes. The frozen note plays back as fragments, each from a random
 ; point in the note. The fragments start on a grid. The grid's beat is the
 ; time between your last two notes, and the grid restarts at each note, so
-; the freeze grooves with what you just played. Time sets the grid step: a
-; quarter, a third, a half or a whole beat. Each fragment is as long as its
+; the freeze grooves with what you just played. Rate sets the grid step: a
+; whole beat, a half, a third or a quarter. Each fragment is as long as its
 ; step, but never longer than 200 ms, so a long step plays a fragment and
 ; then rests until the next step. Each fragment plays with the odds that
-; Rate sets. Amount mixes in fragments that play at half speed, an octave
+; Amount sets. X mixes in fragments that play at half speed, an octave
 ; down, and at double speed, an octave up. An octave-up fragment is half as
 ; long as the others. Each fragment fades in and out over an eighth of its
 ; length, so the cuts are clean. The freeze swells in over about half a
@@ -19,18 +19,20 @@
 ; the guitar.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   density: the odds that a fragment plays, 10 %
-;                            to 85 %
-;   Control 2 (POT1)  Time   grid step: a quarter, a third, a half or a whole
-;                            beat, in four zones, longer clockwise
-;   Control 3 (POT2)  Amount the odds that a fragment plays at x0.5 or x2,
+;   Control 1 (POT0)  Rate   grid step: a whole beat, a half, a third or a
+;                            quarter, in four zones, shorter clockwise
+;   Control 2 (POT1)  X      the odds that a fragment plays at x0.5 or x2,
 ;                            half each, none to every fragment
+;   Control 3 (POT2)  Amount density: the odds that a fragment plays, 10 %
+;                            to 85 %
 ;
 ; A new note is a pick: the input's treble, above about 6 kHz, rising 4 dB in
-; its 7.5 ms level above its 100 ms level, as in Note Stutter. The program
-; compares 0.631 times the 7.5 ms level with the 100 ms level plus one
-; sample, which is the same 4 dB test without a log. A pick within 150 ms of
-; the last one is the same pick again: a strum or a double hit.
+; its 7.5 ms level above its 100 ms level. A pick is bright and a ringing
+; string loses its treble first, so a note played over ringing strings still
+; counts as new. The program compares 0.631 times the 7.5 ms level with the
+; 100 ms level plus one sample, which is the same 4 dB test without a log. A
+; pick within 150 ms of the last one is the same pick again: a strum or a
+; double hit.
 ;
 ; c counts the time since the pick and saturates at 1, 3.01 s after it. A
 ; pick 150 ms to 1.95 s after the last one sets the beat to c. The program
@@ -38,8 +40,11 @@
 ; 0 for a 499 ms beat, and c starts saturated, so the first pick keeps that
 ; beat. g counts the time since the last grid step, in the units of c, and a
 ; pick sets g to 0. When g reaches the step s, g drops
-; by s and a fragment starts. s is the beat over 4, 3, 2 or 1, which is
-; 4 (1 - z) for the zone z of Time, so s = exp(log(beat) - log(4 (1 - z))).
+; by s and a fragment starts. s is the beat over n, and n is 1, 2, 3 or 4 in
+; the four zones of Rate, so s = exp(log(beat) - log(n)). The program gets
+; n / 8 by flooring Rate / 2 + 1/8 to eighths. The slope is 2^-14 below 1/2,
+; so Rate at exactly a quarter, a half or three quarters gets the longer
+; step.
 ;
 ; The buffer is 0.25 s long. It freezes when c reaches T_C, 0.25 s less
 ; 15 ms after the pick, so it holds the note from 15 ms before the pick. While frozen, the buffer
@@ -61,7 +66,7 @@
 ; 3 s. Before the freeze, pg falls to 0 with a 10 ms smoothing. The
 ; fragments play at pg squared, so the swell starts slowly.
 
-	equ	P_LO		0.1		; odds that a fragment plays: P_LO + P_SPAN * Rate
+	equ	P_LO		0.1		; odds that a fragment plays: P_LO + P_SPAN * Amount
 	equ	P_SPAN		0.75
 	equ	NF		0.25		; the buffer, 8192 samples
 	equ	C_STEP		0.33203125	; c per sample, 85 / 2^23 times one: 1 at 3.01 s
@@ -180,10 +185,10 @@ keep:	sof	0,T_W
 	; The grid step s, and len, the smaller of 15/16 of s and 2 L_HALF, in
 	; seconds. The phase step per sample is 2 / (32768 len), which is
 	; 2 ^ (16 * (-0.875 - log(len))).
-step:	ldax	POT1
-	and	0x600000
-	sof	-0.5,0.5			; (1 - z) / 2
-	log	-1.0,L_S			; -log(4 (1 - z)) - L_OFF
+step:	ldax	POT0
+	sof	0.49993896484375,0.125
+	and	0x700000			; n / 8
+	log	-1.0,L_S			; -log(n) - L_OFF
 	rdax	lb,1.0
 	exp	1.0,0
 	wrax	s,L_K
@@ -206,10 +211,10 @@ short:	sof	1.9999,2*L_HALF
 
 	; The register decides whether the fragment plays: r starts at -1 to play
 	; and at 1 for silence. Bits 15 to 9, u, pick the speed, on a scale of
-	; 2^-7: x0.5 or x2 when u < Amount, else x1, with bit 8 choosing between
+	; 2^-7: x0.5 or x2 when u < X, else x1, with bit 8 choosing between
 	; those two.
 	ldax	nxt
-	rdax	POT0,-P_SPAN
+	rdax	POT2,-P_SPAN
 	sof	-1.0,P_LO
 	and	0x800000
 	sof	-2.0,-1.0
@@ -218,7 +223,7 @@ short:	sof	1.9999,2*L_HALF
 	wrax	stp,0				; x1
 	ldax	nxt
 	and	0x00fe00
-	rdax	POT2,-0.0078125
+	rdax	POT1,-0.0078125
 	skp	GEZ,start
 	ldax	nxt
 	and	0x000100

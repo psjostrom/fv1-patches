@@ -8,7 +8,7 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   a slow drift of the detune amount, 0.03 Hz to 3 Hz
-;   Control 2 (POT1)  Time   delay before the shifted copy, 0 to 60 ms
+;   Control 2 (POT1)  X      delay before the shifted copy, 0 to 60 ms
 ;   Control 3 (POT2)  Amount detune, 0 to 50 cents sharp
 ;
 ; A pitch shifter reads a delay line slightly faster than it is written. The
@@ -38,7 +38,7 @@
 	equ	ratep		REG2
 	equ	depthp		REG3
 	equ	lagp		REG4
-	equ	lagw		REG5		; Time plus one window, d / 4096
+	equ	lagw		REG5		; X plus one window, d / 4096
 	equ	u		REG6
 	equ	tap0		REG7
 	equ	diff		REG8

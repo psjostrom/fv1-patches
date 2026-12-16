@@ -2,12 +2,12 @@
 ;
 ; When a new note starts, the program catches a slice of it from just before
 ; the pick. The beat is the time between your last two notes. The slice
-; repeats on a grid that restarts at each note, and Time sets the grid step:
-; a quarter, a third, a half or a whole beat. So the repeats land on the
-; rhythm you just played, and a new tempo takes over at your next note. The
-; slice is as long as the step, up to 1 s, so a step longer than 1 s plays
-; the slice and then rests until the next step. Each repeat fades in and
-; out over 4 ms, so the cuts are clean. With the odds that Rate sets, a
+; repeats on a grid that restarts at each note, and Rate sets the grid step:
+; a whole beat, a half, a third or a quarter of a beat. So the repeats land
+; on the rhythm you just played, and a new tempo takes over at your next
+; note. The slice is as long as the step, up to 1 s, so a step longer than
+; 1 s plays the slice and then rests until the next step. Each repeat fades
+; in and out over 4 ms, so the cuts are clean. With the odds that X sets, a
 ; repeat glitches: a third of the glitches play the slice at half speed, an
 ; octave down, a third play it at double speed, an octave up and half as
 ; long, and a third drop the repeat out. The repeats fade by the factor that
@@ -16,26 +16,30 @@
 ; noon sets the repeats beside the guitar.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   glitch odds per repeat, none to 1 in 2
-;   Control 2 (POT1)  Time   grid step: a quarter, a third, a half or a whole
-;                            beat, in four zones, longer clockwise
+;   Control 1 (POT0)  Rate   grid step: a whole beat, a half, a third or a
+;                            quarter of a beat, in four zones, shorter
+;                            clockwise
+;   Control 2 (POT1)  X      glitch odds per repeat, none to 1 in 2
 ;   Control 3 (POT2)  Amount repeats: each repeat at 35 % of the last up to
 ;                            100 %, 68 % at noon
 ;
-; A new note is a pick: the input's treble, above about 6 kHz, rising 4 dB
-; in its 7.5 ms level above its 100 ms level, as in Note Stutter. The program
-; compares 0.631 times the 7.5 ms level with the 100 ms level plus one
-; sample, which is the same 4 dB test without a log. A pick within 150 ms of
-; the last one is the same pick again, a strum or a double hit, so the
-; program ignores it.
+; A new note is a pick: the input's treble, above about 6 kHz, rising 4 dB in
+; its 7.5 ms level above its 100 ms level. A pick is bright and a ringing
+; string loses its treble first, so a note played over ringing strings still
+; counts as new. The program compares 0.631 times the 7.5 ms level with the
+; 100 ms level plus one sample, which is the same 4 dB test without a log. A
+; pick within 150 ms of the last one is the same pick again, a strum or a
+; double hit, so the program ignores it.
 ;
 ; e counts the time since the pick in units of 2 s, so e saturates at 2 s. A
 ; pick 150 ms to 1.95 s after the last one sets the beat to e. lb holds
 ; log(beat) + 0.125, so lb starts at 0 for a 500 ms beat, and e starts
-; saturated, so the first pick keeps that beat. The step is the beat over 4,
-; 3, 2 or 1, which is 8 x for x = (1 - z) / 2 and the zone z of Time, so
-; step = exp(lb - log(x) - 0.3125). gc counts down the step, and when it
-; passes zero it gains a step and a repeat starts.
+; saturated, so the first pick keeps that beat. The step is the beat over 1,
+; 2, 3 or 4, which is 8 x for x = z / 2 + 1 / 8 and the zone z of Rate, so
+; step = exp(lb - log(x) - 0.3125). The program multiplies Rate by 0.99994
+; before it takes the zone, so noon and each zone edge fall in the longer
+; step's zone. gc counts down the step, and when it passes zero it gains a
+; step and a repeat starts.
 ;
 ; The buffer is the whole delay memory, 2^15 samples. It records the input
 ; and freezes 32256 samples after the pick, so it holds the note from 512
@@ -57,7 +61,7 @@
 	equ	T_MIN		0.075		; 150 ms, in units of 2 s
 	equ	T_MAX		0.975		; 1.95 s
 	equ	T_F		0.4921875	; the freeze, 32256 samples after the pick
-	equ	ODD		0.16666		; each kind of glitch: Rate / 6
+	equ	ODD		0.16666		; each kind of glitch: X / 6
 	equ	D_LO		0.35		; gain per repeat: D_LO + D_SPAN * Amount
 	equ	D_SPAN		0.65
 	equ	R_J		0.631		; 4 dB down
@@ -157,11 +161,11 @@ keep:	clr
 	or	0x020000			; PRE
 	wrax	so,0
 
-	; The step is the beat over 4, 3, 2 or 1. The slice is the step, at most
+	; The step is the beat over 1, 2, 3 or 4. The slice is the step, at most
 	; 1 s, where 2 x step saturates.
-	ldax	POT1
+	rdax	POT0,0.99993896484375		; ACC is 0
 	and	0x600000
-	sof	-0.5,0.5
+	sof	0.5,0.125
 	log	-1.0,-0.3125
 	rdax	lb,1.0
 	exp	1.0,0
@@ -180,9 +184,9 @@ notrig:	ldax	c
 	wrax	c,0
 
 	; At each step a repeat starts at the gain g, and g drops by the factor
-	; that Amount sets. With the odds that Rate sets, the repeat glitches:
-	; rnd below Rate / 6 drops it out, below Rate / 3 plays it at x0.5, and
-	; below Rate / 2 plays it at x2.
+	; that Amount sets. With the odds that X sets, the repeat glitches:
+	; rnd below X / 6 drops it out, below X / 3 plays it at x0.5, and
+	; below X / 2 plays it at x2.
 grid:	ldax	gc
 	rdax	one,-0.5
 	wrax	gc,1.0
@@ -202,11 +206,11 @@ grid:	ldax	gc
 	wrax	off,0
 	wrax	stp,0
 	ldax	rnd
-	rdax	POT0,-ODD
+	rdax	POT1,-ODD
 	skp	NEG,drop
-	rdax	POT0,-ODD
+	rdax	POT1,-ODD
 	skp	NEG,half
-	rdax	POT0,-ODD
+	rdax	POT1,-ODD
 	skp	GEZ,play
 	ldax	sl				; x2, half as long
 	sof	0.5,0

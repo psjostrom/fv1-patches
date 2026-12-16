@@ -11,7 +11,7 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   0.1 Hz to 7.8 Hz, about 1.8 Hz at noon, like Julia
-;   Control 2 (POT1)  Time   how far the fall lags behind the rise: from even
+;   Control 2 (POT1)  X      how far the fall lags behind the rise: from even
 ;                            (half the cycle each way) to a rise in a tenth of
 ;                            the cycle and a fall over the rest
 ;   Control 3 (POT2)  Amount delay swing, 0 to 73 % of 7 ms, squared taper
@@ -69,7 +69,7 @@ main:	ldax	ADCL
 	sof	DEPTH_MAX,0
 	wrax	depth,0
 
-	; a = 0.5 - SKEW_MAX * Time, and the two scaled reciprocals.
+	; a = 0.5 - SKEW_MAX * X, and the two scaled reciprocals.
 	ldax	POT1
 	rdfx	lagp,K_POT
 	wrax	lagp,-SKEW_MAX

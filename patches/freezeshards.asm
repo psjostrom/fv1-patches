@@ -4,8 +4,8 @@
 ; freezes. The frozen note plays back as fragments, back to back, each from
 ; a random point in the note, so the note sustains as a stuttering,
 ; shifting texture instead of a smooth pad. Each fragment plays with the
-; odds that Rate sets, so the freeze runs from sparse flickers to a
-; dense stream. Amount mixes in fragments that play at half speed, an
+; odds that Amount sets, so the freeze runs from sparse flickers to a
+; dense stream. X mixes in fragments that play at half speed, an
 ; octave down. Each fragment fades in and out over an eighth of its length,
 ; so the cuts are clean. The freeze swells in over about half
 ; a second. Two seconds after the pick it fades out over one second, so a
@@ -15,33 +15,35 @@
 ; noon sets it around the guitar.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   density: the odds that a fragment plays, 10 %
-;                            to 85 %
-;   Control 2 (POT1)  Time   fragment length, 60 ms to 200 ms, exponential
-;   Control 3 (POT2)  Amount the odds that a fragment plays at x0.5, none to
+;   Control 1 (POT0)  Rate   fragment length, 200 ms down to 60 ms,
+;                            exponential
+;   Control 2 (POT1)  X      the odds that a fragment plays at x0.5, none to
 ;                            every fragment
+;   Control 3 (POT2)  Amount density: the odds that a fragment plays, 10 %
+;                            to 85 %
 ;
 ; A new note is a pick: the input's treble, above about 6 kHz, rising 4 dB in
-; its 7.5 ms level above its 100 ms level, as in Note Stutter. The buffer is
-; 0.25 s long. It freezes 0.25 s less 15 ms after the pick, so it holds the
-; note from 15 ms before the pick. While frozen, the buffer rewrites its own
-; samples from one buffer length back. e counts the samples since the
-; pick, so a fragment that starts p into the note reads (e - T_F - p) mod
-; the buffer back. A fragment starts a random part of 0.25 s - len into the
-; note and reads at most len forward, so it stays inside the note. The read
-; only moves further back, so it never passes the write point. For the
-; first len / 2 of a freeze, an x0.5 read can move more than 0.25 s back and
-; reach the audio from before the note. The buffer is 2^13 samples, so e
-; and the read wrap with an AND mask. The freeze's gain pg
-; follows fz with a 10 ms smoothing when it falls and a 170 ms smoothing
-; when it rises, and the fragments play at pg squared, so the swell starts
-; slowly. age counts from 0 at the pick to 1 at 3 s, and pg's target is fz
-; times 3 * (1 - age), clipped at 1 by the accumulator, so the target falls
-; from 1 to 0 between 2 s and 3 s.
+; its 7.5 ms level above its 100 ms level. A pick is bright and a ringing
+; string loses its treble first, so a note played over ringing strings still
+; counts as new. The buffer is 0.25 s long. It freezes 0.25 s less 15 ms after
+; the pick, so it holds the note from 15 ms before the pick. While frozen, the
+; buffer rewrites its own samples from one buffer length back. e counts the
+; samples since the pick, so a fragment that starts p into the note reads (e -
+; T_F - p) mod the buffer back. A fragment starts a random part of 0.25 s -
+; len into the note and reads at most len forward, so it stays inside the
+; note. The read only moves further back, so it never passes the write point.
+; For the first len / 2 of a freeze, an x0.5 read can move more than 0.25 s
+; back and reach the audio from before the note. The buffer is 2^13 samples,
+; so e and the read wrap with an AND mask. The freeze's gain pg follows fz
+; with a 10 ms smoothing when it falls and a 170 ms smoothing when it rises,
+; and the fragments play at pg squared, so the swell starts slowly. age counts
+; from 0 at the pick to 1 at 3 s, and pg's target is fz times 3 * (1 - age),
+; clipped at 1 by the accumulator, so the target falls from 1 to 0 between 2 s
+; and 3 s.
 
-	equ	LEN_LO		-0.25368	; len = 2 ^ (16 * (LEN_LO + LEN_SPAN * Time)) seconds:
-	equ	LEN_SPAN	0.10856		; 60 ms to 200 ms, 110 ms at noon
-	equ	P_LO		0.1		; odds that a fragment plays: P_LO + P_SPAN * Rate
+	equ	LEN_LO		-0.25368	; len = 2 ^ (16 * (LEN_LO + LEN_SPAN * (1 - Rate))) seconds:
+	equ	LEN_SPAN	0.10856		; 200 ms at 7:00 down to 60 ms at full, 110 ms at noon
+	equ	P_LO		0.1		; odds that a fragment plays: P_LO + P_SPAN * Amount
 	equ	P_SPAN		0.75
 	equ	NF		0.25		; the buffer, 8192 samples
 	equ	T_F		0.2353515625	; the freeze, 7712 samples after the pick
@@ -163,8 +165,9 @@ fall:	rdax	pg,1.0
 
 	; The fragment length, the random part of a start, 0.25 - len, and the
 	; phase step 0.5 / len = 2 ^ (16 * (-1 - x)).
-	ldax	POT1
-	sof	LEN_SPAN,LEN_LO
+	ldax	POT0
+	sof	1.0,-1.0			; Rate - 1
+	sof	-LEN_SPAN,LEN_LO
 	wrax	tmp,1.0
 	exp	1.0,0
 	wrax	len,-1.0
@@ -183,16 +186,16 @@ fall:	rdax	pg,1.0
 	wrax	ph,0
 
 	; Bits 22 to 16 decide whether the fragment plays. Bits 15 to 9, u, pick
-	; the speed, on a scale of 2^-7: x0.5 when u < Amount, else x1.
+	; the speed, on a scale of 2^-7: x0.5 when u < X, else x1.
 	ldax	nxt
 	and	0x7f0000
-	rdax	POT0,-P_SPAN
+	rdax	POT2,-P_SPAN
 	sof	1.0,-P_LO
 	and	0x800000			; -1 to play, 0 for silence
 	wrax	on,0
 	ldax	nxt
 	and	0x00fe00
-	rdax	POT2,-0.0078125
+	rdax	POT1,-0.0078125
 	skp	NEG,down
 	clr					; x1
 	skp	0,setk

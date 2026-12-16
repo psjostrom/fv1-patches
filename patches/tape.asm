@@ -10,19 +10,19 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   wow speed
-;   Control 2 (POT1)  Time   how far the playback head trails, 5 ms to 30 ms,
+;   Control 2 (POT1)  X      how far the playback head trails, 5 ms to 30 ms,
 ;                            exponential. It always trails further than the
 ;                            swing reaches.
 ;   Control 3 (POT2)  Amount how far the tape speed wavers, up to 4 ms
 ;
 ; Unlike the chorus patches, the swing here is a fixed number of samples, not
-; a fraction of Time, so turning Time up doubles the guitar without more
+; a fraction of the trail, so turning X up doubles the guitar without more
 ; wobble.
 ;
 ; Delay positions are in units of 2048 samples (d / 2048), so the sub-sample
 ; part of a position sits in its low 12 bits. ADDR_PTR takes d / 32768.
 
-	equ	LAG_LO		-0.2277		; Time = 2 ^ (16 * (LAG_LO + LAG_SPAN * knob)) * 2048 samples
+	equ	LAG_LO		-0.2277		; trail = 2 ^ (16 * (LAG_LO + LAG_SPAN * knob)) * 2048 samples
 	equ	LAG_SPAN	0.1615		; 164 samples (5 ms) to 983 samples (30 ms), 12 ms at noon
 	equ	SWING_MAX	0.064		; full Amount swings 131 samples, 4 ms
 	equ	FLUTTER		0.1		; share of the swing that is flutter

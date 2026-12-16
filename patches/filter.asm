@@ -9,7 +9,7 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   LFO speed, 0.05 Hz to 5 Hz
-;   Control 2 (POT1)  Time   how sluggishly the cutoff follows your picking:
+;   Control 2 (POT1)  X      how sluggishly the cutoff follows your picking:
 ;                            5 ms, quacky, to 500 ms, slow blooms
 ;   Control 3 (POT2)  Amount LFO sweep, up to 2.5 octaves either way
 ;
@@ -23,7 +23,7 @@
 	equ	ENV_AMOUNT	0.5		; an envelope of 0.3 opens it about 2.4 octaves
 	equ	DAMP		0.55		; q: the resonant peak is about 1 / q, +5 dB, so a hot low note does not clip
 	equ	IN_SCALE	0.4		; headroom for the resonant peak
-	equ	ENV_LO		-0.46		; follow k = 2 ^ (16 * (ENV_LO + ENV_SPAN * Time)):
+	equ	ENV_LO		-0.46		; follow k = 2 ^ (16 * (ENV_LO + ENV_SPAN * X)):
 	equ	ENV_SPAN	-0.4152		; 5 ms to 500 ms
 	equ	RATE_LO		0.171		; f = 10 Hz * (RATE_LO + RATE_SPAN * Rate) ^ 3
 	equ	RATE_SPAN	0.623		; 0.05 Hz to 5 Hz

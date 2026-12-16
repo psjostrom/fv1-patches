@@ -5,7 +5,7 @@
 ; half echo time. At each tick the gate opens for one slice with the odds
 ; that Amount sets, so only random pieces of your playing are caught. Two
 ; grains read the echo. At each tick the clock may also jump, with the odds
-; that Rate sets.
+; that X sets.
 ; A jumped grain reads at double speed, an octave up, or at half speed, an
 ; octave down, 50/50. The echo feeds back through two diffusers and a dark
 ; lowpass, so the catches repeat and smear, and a jumped repeat that feeds back
@@ -14,10 +14,11 @@
 ; something is caught.
 ;
 ; Controls
-;   Control 1 (POT0)  Rate   glitch: the odds that the clock jumps at a tick,
-;                            Rate squared times 1/2: 1 in 8 at noon, 1 in 2 at
+;   Control 1 (POT0)  Rate   echo time, 640 ms at 7:00 to 100 ms at full,
+;                            exponential
+;   Control 2 (POT1)  X      glitch: the odds that the clock jumps at a tick,
+;                            X squared times 1/2: 1 in 8 at noon, 1 in 2 at
 ;                            full
-;   Control 2 (POT1)  Time   echo time, 100 ms to 640 ms, exponential
 ;   Control 3 (POT2)  Amount chance: the odds that a slice is caught, Amount
 ;                            squared: 1 in 4 at noon, every slice at full
 ;
@@ -30,8 +31,8 @@
 ; quarter, so their triangle windows always sum to one. Grain A sets the clock
 ; at each tick, and grain B takes the same clock half a grain later.
 
-	equ	D_LO		-0.2076		; D = 2 ^ (16 * (D_LO + D_SPAN * Time)) seconds:
-	equ	D_SPAN		0.1674		; 100 ms to 640 ms, 253 ms at noon
+	equ	D_LO		-0.2076		; D = 2 ^ (16 * (D_LO + D_SPAN * (1 - Rate))) seconds:
+	equ	D_SPAN		0.1674		; 640 ms at 7:00 to 100 ms at full, 253 ms at noon
 	equ	GLITCH_MAX	0.5
 	equ	FEEDBACK	0.6
 	equ	K_AP		0.6		; diffuser allpass coefficient
@@ -47,7 +48,6 @@
 	equ	ph		REG0		; grain phase, 0 to 0.5 per grain
 	equ	inc		REG1
 	equ	dly		REG2		; D, an even number of samples, d / 32768
-	equ	half		REG3		; D / 2
 	equ	lagp		REG4
 	equ	env		REG5
 	equ	rnd		REG6		; shift register, stepped every sample
@@ -114,8 +114,8 @@ rlo:	ldax	rnd
 	rdax	rnd,1.0
 rdone:	wrax	rnd,0
 
-	ldax	POT0
-	mulx	POT0
+	ldax	POT1
+	mulx	POT1
 	sof	GLITCH_MAX,0
 	wrax	godds,0
 	ldax	POT2
@@ -124,15 +124,15 @@ rdone:	wrax	rnd,0
 
 	; The echo time, and the phase step for a grain of D / 2:
 	; 0.5 / (D / 2) = 2 ^ (16 * (-1 - x + 1/16)).
-	ldax	POT1
+	ldax	POT0
+	xor	0x7fffff			; 1 - Rate, so the echo gets shorter clockwise
 	rdfx	lagp,K_POT
 	wrax	lagp,D_SPAN
 	sof	1.0,D_LO
 	wrax	tmp,1.0
 	exp	1.0,0
 	and	0x7ffe00
-	wrax	dly,0.5
-	wrax	half,0
+	wrax	dly,0
 	ldax	tmp
 	sof	-1.0,-0.9375
 	exp	1.0,0
@@ -155,7 +155,7 @@ rdone:	wrax	rnd,0
 	or	0xffff00			; up: one sample nearer each sample
 	wrax	kq,0
 	ldax	dly
-	rdax	half,1.0
+	sof	1.5,0				; D + D / 2
 	skp	0,setq
 down:	clr
 	or	0x000080			; down: half a sample further back each sample

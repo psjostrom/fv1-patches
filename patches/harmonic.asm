@@ -9,13 +9,13 @@
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   LFO speed
-;   Control 2 (POT1)  Time   wave, a sine (low) to a square (high)
+;   Control 2 (POT1)  X      wave, a sine (low) to a square (high)
 ;   Control 3 (POT2)  Amount how far each band dips
 ;
-; Time works like the Boss TR-2's Wave knob, which starts from a triangle.
-; This patch starts from a sine. Time scales the sine LFO by 1 with Time at
-; zero and by 16 at full Time, then lets the accumulator clip it at +-1.
-; Turning Time up flattens the peaks and steepens the edges until each pulse
+; X works like the Boss TR-2's Wave knob, which starts from a triangle.
+; This patch starts from a sine. X scales the sine LFO by 1 with X at
+; zero and by 16 at full X, then lets the accumulator clip it at +-1.
+; Turning X up flattens the peaks and steepens the edges until each pulse
 ; is a square.
 
 	equ	K_XOVER		0.0559		; one-pole crossover at 300 Hz, near where Fender's bands meet
@@ -58,7 +58,7 @@ main:	ldax	ADCL
 	sof	1.0,DEPTH_LO
 	wrax	depth,0
 
-	; shape = 2 ^ (4 * Time ^ 2 - 4), in the EXP scale where x means 2 ^ (16 x).
+	; shape = 2 ^ (4 * X ^ 2 - 4), in the EXP scale where x means 2 ^ (16 x).
 	; The square taper spreads the morph evenly over the knob.
 	ldax	POT1
 	rdfx	lagp,K_POT

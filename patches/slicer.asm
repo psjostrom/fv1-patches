@@ -1,15 +1,15 @@
-; Slicer: Tremolo Sine at full Time, playing a pattern, like the Boss SL-2.
+; Slicer: Tremolo Sine at full X, playing a pattern, like the Boss SL-2.
 ;
 ; A tremolo plays the same pulse every cycle. Slicer counts its cycles in bars
 ; of sixteen steps. On a step with a slice, the cycle pulses like Tremolo's
-; square. On a rest, the volume stays down for the whole cycle. Time picks one
+; square. On a rest, the volume stays down for the whole cycle. X picks one
 ; of eight patterns. Rate and Amount are Tremolo's. The program outputs only
 ; the tremolo. Mix fully wet is the full effect, and less Mix blends steady
 ; dry signal back in.
 ;
 ; Controls
 ;   Control 1 (POT0)  Rate   step speed, one tremolo cycle per step
-;   Control 2 (POT1)  Time   pattern, one per eighth of the knob
+;   Control 2 (POT1)  X      pattern, one per eighth of the knob
 ;   Control 3 (POT2)  Amount how far the volume dips
 ;
 ; The patterns, step 1 first, with x for a slice and . for a rest:
@@ -87,7 +87,7 @@ main:	ldax	POT2
 	and	0x3c0000
 	wrax	step,0
 
-	; Time in eighths picks the pattern. Each 1/8 taken off is exact, so the
+	; X in eighths picks the pattern. Each 1/8 taken off is exact, so the
 	; first zero marks the zone.
 cycle:	ldax	POT1
 	rdfx	lagp,K_POT
@@ -154,7 +154,7 @@ sh1:	ldax	step
 	sof	0.5,0
 	wrax	pat,0
 
-	; Tremolo Sine's LFO at full Time: the sine times 16, clipped at +-1.
+	; Tremolo Sine's LFO at full X: the sine times 16, clipped at +-1.
 wave:	ldax	phase
 	sof	1.0,-0.25
 	absa

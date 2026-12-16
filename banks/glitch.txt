@@ -1,0 +1,10 @@
+# Glitch
+# Mode 1 to 3 cut up what you play, Mode 4 to 7 turn it into grain clouds, and Mode 8 freezes your last note into fragments.
+parting
+chanceloop
+shards
+cloud
+octaveupcloud
+arp
+backwash
+freezeshards
