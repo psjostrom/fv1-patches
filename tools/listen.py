@@ -99,7 +99,7 @@ def clip(name, mtime):
         xs = guitar() if name == 'guitar' else synth()
     else:
         with tempfile.NamedTemporaryFile(suffix='.wav') as tmp:
-            r = subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16@%d' % FS, '-c', '1',
+            r = subprocess.run(['afconvert', '-f', 'WAVE', '-d', 'LEI16@%d' % FS, '-c', '1', '--mix',
                                 str(SAMPLES / name), tmp.name], capture_output=True, text=True)
             if r.returncode:
                 raise ValueError('afconvert cannot read %s: %s' % (name, r.stderr.strip()))
@@ -117,9 +117,9 @@ def clip_samples(name):
 # ponytail: the pure-Python simulator renders about 1 s of audio per second.
 # Port fv1sim.run to C or numba if the wait gets in the way.
 @functools.lru_cache(maxsize=8)
-def wet(patch, mtime, name, rate, x_knob, amount):
+def wet(patch, mtime, xs, rate, x_knob, amount):
     prog = fv1sim.load(str(ROOT / 'patches' / ('%s.asm' % patch)))
-    out, _ = fv1sim.run(prog, (rate, amount, x_knob), clip_samples(name))
+    out, _ = fv1sim.run(prog, (rate, amount, x_knob), xs)
     return tuple(out)
 
 
@@ -127,8 +127,8 @@ def render(patch, name, rate, x_knob, amount, mix):
     """A 16-bit WAV of the clip through the patch. mix 0 is dry and 1 is wet,
     a linear crossfade like the Arachnid's Mix knob."""
     asm = ROOT / 'patches' / ('%s.asm' % patch)
-    ys = wet(patch, asm.stat().st_mtime, name, rate, x_knob, amount)
     xs = clip_samples(name)
+    ys = wet(patch, asm.stat().st_mtime, xs, rate, x_knob, amount)
     pcm = bytearray()
     for x, y in zip(xs, ys):
         v = max(-1.0, min(1.0, GAIN * ((1 - mix) * x + mix * y)))

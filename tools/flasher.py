@@ -28,8 +28,9 @@ import os
 import subprocess
 import sys
 import tempfile
+import threading
 import webbrowser
-from http.server import BaseHTTPRequestHandler, HTTPServer
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -43,6 +44,7 @@ IMAGE = Path('build/bank.bin')
 CHIP = Path('build/chip.txt')
 NOTES = Path('notes.json')
 NOTE_MAX = 2000
+WRITING = threading.Lock()  # one flash or note save at a time
 
 
 class FlashError(Exception):
@@ -62,31 +64,37 @@ def sh(*cmd):
     return last
 
 
+def read_eeprom(path):
+    """The chip's bytes. ch341eeprom exits with 0 and writes no file when it finds no programmer."""
+    said = sh('ch341eeprom', '-s', '24c32', '-r', str(path))
+    if not path.exists():
+        raise FlashError('The programmer did not read the chip. Is it plugged in? ch341eeprom said: %s' % said)
+    return path.read_bytes()
+
+
 def flash(keys):
-    sh('make', '-B', str(IMAGE), 'PATCHES=' + ' '.join(keys))
+    codes = [code_hash(k) for k in keys]
+    sh('make', str(IMAGE), 'PATCHES=' + ' '.join(keys))
     log = ['Built %s: %s' % (IMAGE, ' '.join(keys))]
     with tempfile.TemporaryDirectory() as tmp:
         # With no chip in the clip, the programmer reads one byte value over
         # and over. A blank chip reads the same, so neither gets written.
-        before = Path(tmp, 'before.bin')
-        sh('ch341eeprom', '-s', '24c32', '-r', str(before))
-        if len(set(before.read_bytes())) == 1:
+        if len(set(read_eeprom(Path(tmp, 'before.bin')))) == 1:
             raise FlashError('The chip reads as one repeated byte, so it is missing, badly seated, or blank. '
                              'Nothing was written.')
         log.append(sh('ch341eeprom', '-s', '24c32', '-w', str(IMAGE)))
         log.append(sh('ch341eeprom', '-s', '24c32', '-V', str(IMAGE)))
-        after = Path(tmp, 'after.bin')
-        sh('ch341eeprom', '-s', '24c32', '-r', str(after))
-        if after.read_bytes() != IMAGE.read_bytes():
+        if read_eeprom(Path(tmp, 'after.bin')) != IMAGE.read_bytes():
             raise FlashError('The chip does not read back as written. Flash it again.')
     log.append('Read back %d bytes, identical to %s' % (len(IMAGE.read_bytes()), IMAGE))
-    CHIP.write_text('\n'.join(keys) + '\n')
+    CHIP.write_text(''.join('%s %s\n' % pair for pair in zip(keys, codes)))
     return log
 
 
 def read_chip():
+    """The last flash in Mode order, as (patch, hash of the code that was flashed)."""
     try:
-        return CHIP.read_text().split()
+        return [tuple(line.split()) for line in CHIP.read_text().splitlines()]
     except FileNotFoundError:
         return []
 
@@ -105,10 +113,11 @@ def code_hash(key):
 
 
 def save_note(key, stars, note, rated):
-    """Save a rating and its note. A rating stamps the code it rated, and a note edit keeps the stamp."""
+    """Save a rating and its note. A rating stamps the code it rated, which is the
+    flashed code for a patch on the chip. A note edit keeps the stamp."""
     notes = read_notes()
     if stars or note.strip():
-        code = code_hash(key) if rated else notes.get(key, {}).get('code')
+        code = dict(read_chip()).get(key) or code_hash(key) if rated else notes.get(key, {}).get('code')
         notes[key] = {'stars': stars, 'note': note}
         if stars and code:
             notes[key]['code'] = code
@@ -126,6 +135,7 @@ def save_note(key, stars, note, rated):
 def page():
     e = html.escape
     every = guide.patches()
+    known = {p['key'] for p in every}
     modes = ''.join('<option value="%d"></option>' % i for i in range(8))  # renderTiles() labels them
     tiles = ''.join(
         '<div class="shelf"><h3 class="label">%s</h3><div class="tiles">%s</div></div>' % (e(g), ''.join(
@@ -147,7 +157,9 @@ def page():
                                            for n, r, a, t, m in p['presets']]}
                     for p in every},
         'clips': listen.clips(),
-        'chip': read_chip(),
+        # A patch that has left the catalogue since the flash shows as an empty slot.
+        'chip': [k if k in known else None for k, _ in read_chip()],
+        'flashed': dict(read_chip()),
         'banks': [[title, keys] for _, title, _, keys in guide.banks()],
         'notes': read_notes(),
         'code': {p['key']: code_hash(p['key']) for p in every},
@@ -165,8 +177,8 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
-    def answer(self, ok, message, log=()):
-        self.reply(200, 'application/json', json.dumps({'ok': ok, 'message': message, 'log': list(log)}).encode())
+    def answer(self, ok, message, log=(), **more):
+        self.reply(200, 'application/json', json.dumps({'ok': ok, 'message': message, 'log': list(log), **more}).encode())
 
     def do_GET(self):
         if self.headers.get('Host') not in HOSTS:
@@ -195,7 +207,8 @@ class Handler(BaseHTTPRequestHandler):
             if (key not in known or type(stars) is not int or not 0 <= stars <= 5
                     or not isinstance(note, str) or len(note) > NOTE_MAX or type(rated) is not bool):
                 return self.answer(False, 'Not saved: the note was not understood.')
-            save_note(key, stars, note, rated)
+            with WRITING:
+                save_note(key, stars, note, rated)
             return self.answer(True, 'Saved')
         if self.path == '/listen':
             key, clip, knobs = body.get('key'), body.get('clip'), body.get('knobs')
@@ -211,10 +224,11 @@ class Handler(BaseHTTPRequestHandler):
         if not isinstance(keys, list) or len(keys) != 8 or not all(isinstance(k, str) and k in known for k in keys):
             return self.answer(False, 'Fill all eight slots first.')
         try:
-            log = flash(keys)
+            with WRITING:
+                log = flash(keys)
         except FlashError as err:
             return self.answer(False, str(err))
-        self.answer(True, 'Flashed and verified. Move the chip back to the pedal.', log)
+        self.answer(True, 'Flashed and verified. Move the chip back to the pedal.', log, flashed=dict(read_chip()))
 
     def log_message(self, *args):
         pass
@@ -481,8 +495,10 @@ function listenEl(key) {
     try {
       const r = await fetch('/listen', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, clip: menu.value, knobs: inputs.map(i => Number(i.value)) }) });
       if (r.headers.get('Content-Type') === 'audio/wav') {
+        const wav = await r.blob();
+        if (!box.offsetParent) return;  // the card was closed during the render
         if (audio.src) URL.revokeObjectURL(audio.src);
-        audio.src = URL.createObjectURL(await r.blob());
+        audio.src = URL.createObjectURL(wav);
         audio.hidden = false;
         stopAudio();
         audio.play();
@@ -557,7 +573,7 @@ function paintStars(box, key) {
 function rate(key, n) {
   const stars = note(key).stars === n && !changed(key) ? 0 : n;
   NOTES[key] = { stars, note: note(key).note };
-  if (stars) NOTES[key].code = DATA.code[key];
+  if (stars) NOTES[key].code = DATA.flashed[key] || DATA.code[key];
   document.querySelectorAll('.rating[data-key="' + key + '"]').forEach(box => paintStars(box, key));
   renderTiles();
   save(key, 0, true);
@@ -756,13 +772,18 @@ flashBtn.addEventListener('click', async () => {
     return;
   }
   busy = true;
+  const sent = slots.slice();
   render();
   status('Flashing. Leave the programmer plugged in.');
   logEl.hidden = true;
   try {
-    const r = await fetch('/flash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ patches: slots }) });
+    const r = await fetch('/flash', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ patches: sent }) });
     const res = await r.json();
-    if (res.ok) chip = slots.slice();
+    if (res.ok) {
+      chip = sent;
+      DATA.flashed = res.flashed;
+      Object.assign(DATA.code, res.flashed);
+    }
     status(res.message, res.ok ? 'ok' : 'err');
     logEl.textContent = res.log.join('\\n');
     logEl.hidden = !res.log.length;
@@ -783,7 +804,7 @@ showTab(location.hash.slice(1));
 
 def main():
     os.chdir(ROOT)
-    server = HTTPServer(('127.0.0.1', PORT), Handler)
+    server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     url = 'http://localhost:%d/' % PORT
     print('The Arachnid site is running at %s. Stop it with Ctrl-C.' % url)
     if '--no-browser' not in sys.argv:

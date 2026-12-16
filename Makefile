@@ -28,4 +28,6 @@ flash: check $(IMAGE)
 	ch341eeprom -s 24c32 -w $(IMAGE)
 	ch341eeprom -s 24c32 -V $(IMAGE)
 
-.PHONY: check docs flash gui
+# The image depends on BANK and PATCHES, which make cannot see change, so it is
+# always rebuilt.
+.PHONY: check docs flash gui $(IMAGE)
