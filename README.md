@@ -2,7 +2,7 @@
 
 Glitch and modulation programs for the Spin FV-1 in the [PedalPCB Arachnid v2](https://www.pedalpcb.com/product/arachnid/).
 
-**[Browse the patches](https://psjostrom.github.io/fv1-patches/)** to see what each one does, what every knob covers, and three settings to start from.
+**[Browse the patches](https://psjostrom.github.io/mischief-fv1/)** to see what each one does, what every knob covers, and three settings to start from.
 
 ![The Mischief catalogue](docs/img/catalogue.png)
 

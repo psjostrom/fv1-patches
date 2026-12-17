@@ -14,7 +14,7 @@ from pathlib import Path
 
 FS = 32768
 EXP = lambda x: 2.0 ** (16 * x)  # the FV-1's EXP scale
-REPO = 'https://github.com/psjostrom/fv1-patches'
+REPO = 'https://github.com/psjostrom/mischief-fv1'
 
 # The categories, in catalogue order. Every patch names one of them as its
 # group. The slug names the group's section and its accent colour.
