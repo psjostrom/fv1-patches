@@ -1,16 +1,18 @@
-# The Arachnid reads eight programs from one 4 KB EEPROM, so a flash rewrites
-# every slot. Mode position N runs the Nth patch in PATCHES. The image starts
-# from banks/base.bin, the chip as it was before these patches, so a slot
-# with no patch keeps its old program. Patches in patches/ that are not in
-# PATCHES are kept and checked, but not flashed.
+# The Arachnid reads eight programs from one 4 KB EEPROM, so a flash writes
+# every slot. Mode position N runs the Nth patch in PATCHES. PATCHES comes
+# from the bank file banks/$(BANK).txt, or set it yourself:
+#
+#   make flash BANK=modulation
+#   make flash PATCHES="parting shards cloud tide tempofreeze julia phaser tremolo"
 
-PATCHES = julia juliatri detune juliasq reverse haze mosaic arp
+BANK = glitch
+PATCHES = $(shell grep -v '^\#' banks/$(BANK).txt)
+IMAGE = build/bank.bin
 
-BANK = build/bank.bin
-
-$(BANK): banks/base.bin $(PATCHES:%=patches/%.asm)
+$(IMAGE): banks/$(BANK).txt $(PATCHES:%=patches/%.asm)
+	@test $(words $(PATCHES)) -eq 8 || { echo "PATCHES must name 8 patches, not $(words $(PATCHES))"; exit 1; }
 	mkdir -p build
-	cp banks/base.bin $@
+	head -c 4096 /dev/zero > $@
 	slot=0; for p in $(PATCHES); do asfv1 -q -b -p $$slot patches/$$p.asm $@ || exit 1; slot=$$((slot + 1)); done
 
 check:
@@ -19,8 +21,13 @@ check:
 docs:
 	python3 tools/guide.py
 
-flash: check $(BANK)
-	ch341eeprom -s 24c32 -w $(BANK)
-	ch341eeprom -s 24c32 -V $(BANK)
+gui:
+	python3 tools/flasher.py
 
-.PHONY: check docs flash
+flash: check $(IMAGE)
+	ch341eeprom -s 24c32 -w $(IMAGE)
+	ch341eeprom -s 24c32 -V $(IMAGE)
+
+# The image depends on BANK and PATCHES, which make cannot see change, so it is
+# always rebuilt.
+.PHONY: check docs flash gui $(IMAGE)

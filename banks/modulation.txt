@@ -1,0 +1,10 @@
+# Modulation
+# Mode 1 to 4 move the pitch or the phase: chorus and vibrato with a sine or a triangle, a phaser and a vibe. Mode 5 to 8 move the volume: tremolo and harmonic tremolo, each with a sine or a triangle.
+julia
+juliatri
+phaser
+vibe
+tremolo
+tremolotri
+harmonic
+harmonictri
