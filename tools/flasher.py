@@ -25,6 +25,7 @@ import hashlib
 import html
 import json
 import os
+import re
 import subprocess
 import sys
 import tempfile
@@ -40,7 +41,6 @@ import listen
 
 PORT = 8737
 HOSTS = {'localhost:%d' % PORT, '127.0.0.1:%d' % PORT}
-IMAGE = Path('build/bank.bin')
 CHIP = Path('build/chip.txt')
 NOTES = Path('notes.json')
 NOTE_MAX = 2000
@@ -65,30 +65,48 @@ def sh(*cmd):
 
 
 def read_eeprom(path):
-    """The chip's bytes. ch341eeprom exits with 0 and writes no file when it finds no programmer."""
+    """The chip's 4096 bytes. ch341eeprom exits with 0 when it finds no programmer and writes
+    no file, and when it writes only a part of the file."""
     said = sh('ch341eeprom', '-s', '24c32', '-r', str(path))
     if not path.exists():
         raise FlashError('The programmer did not read the chip. Is it plugged in? ch341eeprom said: %s' % said)
-    return path.read_bytes()
+    data = path.read_bytes()
+    if len(data) != 4096:
+        raise FlashError('The programmer read %d of the chip\'s 4096 bytes. Flash it again.' % len(data))
+    return data
 
 
 def flash(keys):
-    codes = [code_hash(k) for k in keys]
-    sh('make', str(IMAGE), 'PATCHES=' + ' '.join(keys))
-    log = ['Built %s: %s' % (IMAGE, ' '.join(keys))]
+    """Flash the patches. Returns the log and the hash of each patch's flashed code."""
+    flashed = {k: code_hash(k) for k in keys}
     with tempfile.TemporaryDirectory() as tmp:
+        # make in a terminal can rebuild build/bank.bin at any time, so each
+        # flash builds an image of its own.
+        image = Path(tmp, 'bank.bin')
+        sh('make', str(image), 'IMAGE=%s' % image, 'PATCHES=' + ' '.join(keys))
+        log = ['Built the image: ' + ' '.join(keys)]
         # With no chip in the clip, the programmer reads one byte value over
         # and over. A blank chip reads the same, so neither gets written.
         if len(set(read_eeprom(Path(tmp, 'before.bin')))) == 1:
             raise FlashError('The chip reads as one repeated byte, so it is missing, badly seated, or blank. '
                              'Nothing was written.')
-        log.append(sh('ch341eeprom', '-s', '24c32', '-w', str(IMAGE)))
-        log.append(sh('ch341eeprom', '-s', '24c32', '-V', str(IMAGE)))
-        if read_eeprom(Path(tmp, 'after.bin')) != IMAGE.read_bytes():
+        log.append(sh('ch341eeprom', '-s', '24c32', '-w', str(image)))
+        log.append(sh('ch341eeprom', '-s', '24c32', '-V', str(image)))
+        if read_eeprom(Path(tmp, 'after.bin')) != image.read_bytes():
             raise FlashError('The chip does not read back as written. Flash it again.')
-    log.append('Read back %d bytes, identical to %s' % (len(IMAGE.read_bytes()), IMAGE))
-    CHIP.write_text(''.join('%s %s\n' % pair for pair in zip(keys, codes)))
-    return log
+    log.append('Read back 4096 bytes, identical to the image')
+    replace(CHIP, ''.join('%s %s\n' % (k, flashed[k]) for k in keys))
+    return log, flashed
+
+
+def replace(path, text):
+    """Write a new file and move it into place, so a crash never leaves half a file.
+    notes.json can be a link to a file kept outside the repo. Replacing the link's
+    target keeps the link."""
+    target = path.resolve()
+    tmp = target.with_name(target.name + '.tmp')
+    tmp.write_text(text)
+    tmp.replace(target)
 
 
 def read_chip():
@@ -112,24 +130,26 @@ def code_hash(key):
     return hashlib.sha1('\n'.join(line for line in lines if line).encode()).hexdigest()[:12]
 
 
-def save_note(key, stars, note, rated):
-    """Save a rating and its note. A rating stamps the code it rated, which is the
-    flashed code for a patch on the chip. A note edit keeps the stamp."""
+def save_note(key, fields):
+    """Save the fields that the page edited: the note, or the stars and the hash of the
+    code they rate. The other fields stay, because another tab may have changed them."""
     notes = read_notes()
-    if stars or note.strip():
-        code = dict(read_chip()).get(key) or code_hash(key) if rated else notes.get(key, {}).get('code')
-        notes[key] = {'stars': stars, 'note': note}
-        if stars and code:
-            notes[key]['code'] = code
+    entry = {'stars': 0, 'note': '', **notes.get(key, {}), **fields}
+    if not entry['stars']:
+        entry.pop('code', None)
+    if entry['stars'] or entry['note'].strip():
+        notes[key] = entry
     else:
         notes.pop(key, None)
-    # Write a new file and move it into place, so a crash never leaves half a file.
-    # notes.json can be a link to a file kept outside the repo. Replacing the link's
-    # target keeps the link.
-    target = NOTES.resolve()
-    tmp = target.with_suffix('.tmp')
-    tmp.write_text(json.dumps(notes, indent=2, sort_keys=True, ensure_ascii=False) + '\n')
-    tmp.replace(target)
+    replace(NOTES, json.dumps(notes, indent=2, sort_keys=True, ensure_ascii=False) + '\n')
+
+
+def valid(fields):
+    """Whether the fields can go into notes.json. Stars need the code they rate."""
+    stars, note, code = fields.get('stars', 0), fields.get('note', ''), fields.get('code', '')
+    return (bool(fields) and type(stars) is int and 0 <= stars <= 5
+            and isinstance(note, str) and len(note) <= NOTE_MAX
+            and isinstance(code, str) and bool(re.fullmatch('[0-9a-f]{12}' if stars else '([0-9a-f]{12})?', code)))
 
 
 def page():
@@ -203,12 +223,11 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(False, 'The request was not understood.')
         known = {p['key'] for p in guide.patches()}
         if self.path == '/notes':
-            key, stars, note, rated = body.get('key'), body.get('stars'), body.get('note'), body.get('rated')
-            if (key not in known or type(stars) is not int or not 0 <= stars <= 5
-                    or not isinstance(note, str) or len(note) > NOTE_MAX or type(rated) is not bool):
+            key, fields = body.get('key'), {k: body[k] for k in ('stars', 'note', 'code') if k in body}
+            if key not in known or not valid(fields):
                 return self.answer(False, 'Not saved: the note was not understood.')
             with WRITING:
-                save_note(key, stars, note, rated)
+                save_note(key, fields)
             return self.answer(True, 'Saved')
         if self.path == '/listen':
             key, clip, knobs = body.get('key'), body.get('clip'), body.get('knobs')
@@ -225,10 +244,10 @@ class Handler(BaseHTTPRequestHandler):
             return self.answer(False, 'Fill all eight slots first.')
         try:
             with WRITING:
-                log = flash(keys)
+                log, flashed = flash(keys)
         except FlashError as err:
             return self.answer(False, str(err))
-        self.answer(True, 'Flashed and verified. Move the chip back to the pedal.', log, flashed=dict(read_chip()))
+        self.answer(True, 'Flashed and verified. Move the chip back to the pedal.', log, flashed=flashed)
 
     def log_message(self, *args):
         pass
@@ -390,6 +409,7 @@ let armed = null;
 let busy = false;
 let clipChoice = Object.keys(DATA.clips)[0];
 const saveTimers = {};
+const unsaved = {};  // the edited fields of each patch that the server has not saved yet
 
 function name(key) { return DATA.patches[key] ? DATA.patches[key].name : key; }
 function note(key) { return NOTES[key] || { stars: 0, note: '' }; }
@@ -545,7 +565,7 @@ function ratingEl(key) {
   text.value = note(key).note;
   text.addEventListener('input', () => {
     NOTES[key] = { ...note(key), note: text.value };
-    save(key, 600, false);
+    save(key, 600, { note: text.value });
   });
   const stale = document.createElement('p');
   stale.className = 'stale-note';
@@ -572,26 +592,33 @@ function paintStars(box, key) {
 // changed since rated: then the same rating confirms it for the new code.
 function rate(key, n) {
   const stars = note(key).stars === n && !changed(key) ? 0 : n;
-  NOTES[key] = { stars, note: note(key).note };
-  if (stars) NOTES[key].code = DATA.flashed[key] || DATA.code[key];
+  const rated = stars ? { stars, code: DATA.flashed[key] || DATA.code[key] } : { stars };
+  NOTES[key] = { note: note(key).note, ...rated };
   document.querySelectorAll('.rating[data-key="' + key + '"]').forEach(box => paintStars(box, key));
   renderTiles();
-  save(key, 0, true);
+  save(key, 0, rated);
 }
 
-function save(key, delay, rated) {
+function save(key, delay, fields) {
+  unsaved[key] = { ...unsaved[key], ...fields };
   clearTimeout(saveTimers[key]);
   saveTimers[key] = setTimeout(async () => {
+    const sent = unsaved[key];
+    delete unsaved[key];
     let text;
     try {
-      const r = await fetch('/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, stars: note(key).stars, note: note(key).note, rated }) });
+      const r = await fetch('/notes', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key, ...sent }) });
       text = (await r.json()).message;
     } catch (err) {
+      unsaved[key] = { ...sent, ...unsaved[key] };
       text = 'Not saved: the flasher is not running.';
     }
     document.querySelectorAll('.rating[data-key="' + key + '"] .saved').forEach(s => { s.textContent = text; });
   }, delay);
 }
+
+// Frees the clips of the cards in el, which are about to be replaced.
+function dropClips(el) { el.querySelectorAll('audio[src]').forEach(a => URL.revokeObjectURL(a.src)); }
 
 function showTab(tab) {
   if (!TABS.includes(tab)) tab = 'flash';
@@ -605,7 +632,9 @@ function showTab(tab) {
     document.getElementById('chip-lede').textContent = keys.length
       ? 'The eight patches last flashed from this site, in Mode order.'
       : 'Nothing has been flashed from this site yet.';
-    document.getElementById('chip-cards').replaceChildren(...keys.map(cardEl));
+    const cards = document.getElementById('chip-cards');
+    dropClips(cards);
+    cards.replaceChildren(...keys.map(cardEl));
   }
   history.replaceState(null, '', '#' + tab);
 }
@@ -613,6 +642,7 @@ function showTab(tab) {
 // A patch's card opens over the page, so a long card scrolls on its own.
 function show(key) {
   stopAudio();
+  dropClips(sheet);
   sheet.replaceChildren(closeBtn, cardEl(key));
   sheet.showModal();
   sheet.scrollTop = 0;
@@ -783,6 +813,7 @@ flashBtn.addEventListener('click', async () => {
       chip = sent;
       DATA.flashed = res.flashed;
       Object.assign(DATA.code, res.flashed);
+      if (!document.getElementById('chip').hidden) showTab('chip');
     }
     status(res.message, res.ok ? 'ok' : 'err');
     logEl.textContent = res.log.join('\\n');
@@ -804,6 +835,7 @@ showTab(location.hash.slice(1));
 
 def main():
     os.chdir(ROOT)
+    page()  # a broken bank file stops the flasher here, with its name
     server = ThreadingHTTPServer(('127.0.0.1', PORT), Handler)
     url = 'http://localhost:%d/' % PORT
     print('The Arachnid site is running at %s. Stop it with Ctrl-C.' % url)

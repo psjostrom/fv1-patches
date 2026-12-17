@@ -8,6 +8,7 @@ one sample per sample. It implements only the instructions the patches use.
 
 Run it with `make check`, or name patches: `python3 tools/fv1sim.py phaser vibe`.
 """
+import itertools
 import math
 import random
 import struct
@@ -1058,6 +1059,12 @@ def on_picks(ts, late=0.03):
     return len(ts) == len(PICKS) and all(0 <= t - k < late for k, t in zip(PICKS, ts))
 
 
+def on_freezes(ts):
+    """Whether the times are one freeze 0.25 s after each pick that no other pick follows by then."""
+    due = [k for k, after in zip(PICKS, PICKS[1:] + (math.inf,)) if after - k > 0.25]
+    return len(ts) == len(due) and all(0.22 < t - k < 0.32 for k, t in zip(due, ts))
+
+
 def check_cloud(prog):
     ph, inc, ona, onb = REG0, REG0 + 1, REG0 + 14, REG0 + 17
     for rate, want in ((1.0, 50), (0.5, 112), (0.0, 250)):
@@ -1071,14 +1078,17 @@ def check_cloud(prog):
         plays = sum(on) / len(on)
         assert lo <= plays <= hi, '%.2f of grains play at Amount %.1f' % (plays, amount)
     # X sets the speeds: all x1 at zero, three grains in four at another
-    # speed at noon, all x2 at full. The feedback smears a sawtooth, so the
-    # check reads grain A's step instead of the output.
+    # speed at noon, all x2 at full. Grain A's other speed is backwards and
+    # grain B's is x0.5. The feedback smears a sawtooth, so the check reads
+    # the grains' steps instead of the output.
     for x, x1, x2 in ((0.0, 1.0, 0.0), (0.5, 0.25, 0.25), (1.0, 0.0, 1.0)):
-        _, probed = run(prog, (1.0, 1.0, x), [0.0] * 32768 * 4, probe=(ph, REG0 + 13))
-        steps = [probed[i + 1][1] for i in starts(probed, 0)]
-        share1 = steps.count(0) / len(steps)
-        share2 = steps.count(-256) / len(steps)
-        assert abs(share1 - x1) < 0.12 and abs(share2 - x2) < 0.12, 'x1 %.2f, x2 %.2f at X %.1f' % (share1, share2, x)
+        _, probed = run(prog, (1.0, 1.0, x), [0.0] * 32768 * 4, probe=(ph, REG0 + 13, REG0 + 16))
+        a = [probed[i + 1][1] for i in starts(probed, 0)]
+        b = [probed[i][2] for i in range(1, len(probed)) if probed[i - 1][0] < ONE // 4 <= probed[i][0]]
+        for grain, steps, other in (('A', a, 0x200), ('B', b, 0x80)):
+            share1, share2 = steps.count(0) / len(steps), steps.count(-256) / len(steps)
+            assert abs(share1 - x1) < 0.12 and abs(share2 - x2) < 0.12, 'grain %s: x1 %.2f, x2 %.2f at X %.1f' % (grain, share1, share2, x)
+            assert set(steps) <= {0, -256, other}, 'grain %s steps by %s at X %.1f' % (grain, sorted(set(steps)), x)
     assert changed(prog, (0.5, 0.5, 0.5)) > 0.5, 'the cloud sounds like the input'
     db = level_db(prog, (0.5, 1.0, 0.0), n=65536)
     assert abs(db - TARGET_DB) < 1.5, 'level with every grain playing is %.1f dB' % db
@@ -1141,15 +1151,16 @@ def check_roll(prog):
     x = guitarish(32768 * 6)
 
     def rolls(pots):
-        """For each roll, the repeat lengths it plays, in samples."""
-        _, probed = run(prog, pots, x, probe=(rf, ls))
+        """For each roll, the repeat lengths it plays in order, in samples."""
+        _, probed = run(prog, pots, x, probe=(rf, ls, L))
         out, i = [], 1
         while i < len(probed):
             if probed[i][0] > 0:
                 j = i
                 while j < len(probed) and probed[j][0] > 0:
                     j += 1
-                out.append(sorted({p[1] >> 8 for p in probed[i:j]}, reverse=True))
+                out.append([n for n, _ in itertools.groupby(p[1] >> 8 for p in probed[i:j])])
+                assert out[-1][0] == probed[i][2] >> 8, 'a roll starts with a repeat of %d samples' % out[-1][0]
                 i = j
             i += 1
         return out
@@ -1177,7 +1188,7 @@ def check_freezeshards(prog):
     # The buffer freezes 0.25 s after a pick that no other pick follows within
     # 0.25 s. A strummed chord freezes 0.25 s after its last strings.
     frz = rises(probed)
-    assert len(frz) >= 2 and all(any(0.22 < f - k < 0.32 for k in PICKS) for f in frz), 'freezes at %s' % ['%.2f' % f for f in frz]
+    assert on_freezes(frz), 'freezes at %s' % ['%.2f' % f for f in frz]
     # The freeze holds the chord after the guitar stops, then fades out from
     # 2 s to 3 s after the last pick.
     last = PICKS[-1]
@@ -1275,7 +1286,7 @@ def check_tempofreeze(prog):
             # The buffer freezes 0.25 s after a pick that no other pick
             # follows within 0.25 s.
             frz = [i / 32768 for i in range(1, len(p)) if p[i][0] >= frozen > p[i - 1][0]]
-            assert len(frz) >= 2 and all(any(0.22 < t - k < 0.32 for k in PICKS) for t in frz), 'freezes at %s' % ['%.2f' % t for t in frz]
+            assert on_freezes(frz), 'freezes at %s' % ['%.2f' % t for t in frz]
             # The freeze swells in: its gain pg squared is far lower 50 ms in
             # than 0.6 s in.
             t = int(frz[-1] * 32768)

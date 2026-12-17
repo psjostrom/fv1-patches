@@ -44,6 +44,8 @@ def banks():
         notes = [l[1:].strip() for l in lines if l.startswith('#')]
         keys = [l for l in lines if not l.startswith('#')]
         assert len(keys) == 8, '%s lists %d patches, not 8' % (f, len(keys))
+        unknown = [k for k in keys if k not in ORDER]
+        assert not unknown, '%s lists %s, which is not a patch in the catalogue' % (f, ', '.join(unknown))
         out.append((f.stem, notes[0], ' '.join(notes[1:]), keys))
     return out
 
@@ -551,12 +553,12 @@ def page():
         <p class="cmd"><code>make flash BANK={slug}</code></p>
       </div>'''
 
-    index = ''.join('<div class="g-%s"><h3><a href="#%s">%s</a></h3><ul>%s</ul></div>'
+    index = ''.join('<div class="g-%s"><h3><a href="#group-%s">%s</a></h3><ul>%s</ul></div>'
                     % (slug, slug, e(g), ''.join('<li><a href="#%s">%s</a></li>' % (p['key'], e(p['name'])) for p in ps))
                     for g, slug, ps in groups)
-    nav = ''.join('<a href="#%s">%s</a>' % (slug, e(g)) for g, slug, _ in groups)
+    nav = ''.join('<a href="#group-%s">%s</a>' % (slug, e(g)) for g, slug, _ in groups)
     sections = ''.join(f'''
-  <section class="group g-{slug}" id="{slug}" aria-labelledby="{slug}-h">
+  <section class="group g-{slug}" id="group-{slug}" aria-labelledby="{slug}-h">
     <h2 id="{slug}-h">{e(g)}</h2>{''.join(card(p, places(p['key'])) for p in ps)}
   </section>''' for g, slug, ps in groups)
     sources = ''.join('<li><a href="%s">%s</a></li>' % (e(u), e(t)) for t, u in SOURCES)
@@ -603,7 +605,8 @@ def page():
 
 
 def main():
-    open('docs/index.html', 'w').write(page())
+    text = page()  # an error here leaves the old page in place
+    open('docs/index.html', 'w').write(text)
 
 
 if __name__ == '__main__':
