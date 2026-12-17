@@ -39,7 +39,7 @@
 	equ	S_LO		-0.08203	; S = 2 ^ (16 * (S_LO + S_SPAN * Rate)) seconds:
 	equ	S_SPAN		-0.20844	; 400 ms at 7:00 to 40 ms at full, 126 ms at noon
 	equ	D_LO		0.35		; gain per repeat: D_LO + D_SPAN * Amount
-	equ	D_SPAN		0.65
+	equ	D_SPAN		0.658		; every repeat at full gain from Amount 0.99
 	equ	ERR_MAX		0.6
 	equ	J_LO		0.0415		; 4 dB, in 16ths of an octave
 	equ	K_HP		0.7		; the treble: the input minus a one-pole lowpass

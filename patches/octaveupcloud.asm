@@ -74,9 +74,6 @@
 	wrax	upb,0
 	or	0x5a3c96
 	wrax	rnd,0
-	or	0x7fffff
-	wrax	ona,1.0				; the first grains play
-	wrax	onb,0
 	or	0x200000
 	wrax	phb,0				; grain B starts half a grain later
 

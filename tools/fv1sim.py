@@ -170,6 +170,11 @@ def peak_delay(out, at):
     return max(range(len(out)), key=lambda i: out[i]) - at
 
 
+def holds(probed):
+    """Whether the first probed register, a repeat gain, ends where it peaked."""
+    return probed[-1][0] > 0.9999 * max(p[0] for p in probed)
+
+
 def check_headroom(prog):
     # A hot humbucker, 1.4 V peak to peak, must not clip at the knob extremes.
     for pots in ((0.0, 0.0, 0.0), (1.0, 1.0, 1.0), (0.0, 1.0, 1.0), (1.0, 1.0, 0.0)):
@@ -686,6 +691,9 @@ def check_octavecloud(prog):
     ona, onb = REG0 + 15, REG0 + 16
     for rate, want in ((1.0, 50), (0.5, 141), (0.0, 400)):
         assert abs(grain_ms(prog, (rate, 1.0, 0.5), inc) - want) < want * 0.03, 'grain at Rate %.1f' % rate
+    # When the program loads, nothing plays until a grain has started.
+    out, _ = run(prog, (1.0, 1.0, 0.0), sine(440, 0.18, 1600))
+    assert not any(out), 'the input plays before the first grain'
     # Grains start a grain length plus 106 ms * (1 +- 0.8) back.
     _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768 * 2, probe=(offa,))
     ms = {p[0] / ONE * 1000 for p in probed[2000:]}
@@ -722,7 +730,7 @@ def check_octavecloud(prog):
     down, up = band_db(prog, (0.5, 1.0, 1.0), 110, 220), band_db(prog, (0.5, 1.0, 1.0), 440, 220)
     assert -20 < up < down, 'octave up %.1f dB, octave down %.1f dB at full X' % (up, down)
 
-    db = level_db(prog, (0.5, 1.0, 0.5))
+    db = level_db(prog, (0.5, 1.0, 0.5), n=65536)
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
 
 
@@ -731,6 +739,9 @@ def check_octaveupcloud(prog):
     ona, onb = REG0 + 15, REG0 + 16
     for rate, want in ((1.0, 50), (0.5, 141), (0.0, 400)):
         assert abs(grain_ms(prog, (rate, 1.0, 0.5), inc) - want) < want * 0.03, 'grain at Rate %.1f' % rate
+    # When the program loads, nothing plays until a grain has started.
+    out, _ = run(prog, (1.0, 1.0, 0.0), sine(440, 0.18, 1600))
+    assert not any(out), 'the input plays before the first grain'
     # Grains start a grain length plus 106 ms * (1 +- 0.8) back.
     _, probed = run(prog, (1.0, 1.0, 0.0), [0.0] * 32768 * 2, probe=(offa,))
     ms = {p[0] / ONE * 1000 for p in probed[2000:]}
@@ -768,7 +779,7 @@ def check_octaveupcloud(prog):
     assert -14 < db < -6, 'octave up at noon is %.1f dB under the note' % -db
     assert band_db(prog, (0.5, 1.0, 1.0), 880, 220) < -30, 'two octaves up at full X'
 
-    db = level_db(prog, (0.5, 1.0, 0.5))
+    db = level_db(prog, (0.5, 1.0, 0.5), n=65536)
     assert abs(db - TARGET_DB) < 1.0, 'level at noon is %.1f dB' % db
 
 
@@ -1107,8 +1118,8 @@ def check_notestutter(prog):
         assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.04, 'slice at Rate %.1f' % rate
     # Amount sets the repeats: they die out at noon and go on at full Amount.
     for amount, alive in ((0.5, False), (1.0, True)):
-        out, _ = run(prog, (0.5, amount, 0.0), x + [0.0] * 32768 * 2)
-        assert (secs(out, 9.5) > 1e-3) == alive, 'repeats at Amount %.1f' % amount
+        out, probed = run(prog, (0.5, amount, 0.0), x + [0.0] * 32768 * 2, probe=(g,))
+        assert (secs(out, 9.5) > 1e-3) == alive == holds(probed), 'repeats at Amount %.1f' % amount
     # X sets the errors: no dropouts at zero, some at full.
     for err, lo, hi in ((0.0, 0, 0), (1.0, 3, 1000)):
         _, probed = run(prog, (1.0, 0.75, err), x, probe=(g, rg))
@@ -1134,8 +1145,8 @@ def check_strum(prog):
         assert abs(probed[-1][0] / ONE * 1000 - want) < want * 0.03, 'tick at Rate %.1f' % rate
     # X sets how long the chain lasts: it dies out at noon and holds at full.
     for chain, alive in ((0.5, False), (1.0, True)):
-        out, _ = run(prog, (0.5, 1.0, chain), x + [0.0] * 32768 * 2)
-        assert (secs(out, 9.5) > 1e-3) == alive, 'chain at X %.1f' % chain
+        out, probed = run(prog, (0.5, 1.0, chain), x + [0.0] * 32768 * 2, probe=(gain,))
+        assert (secs(out, 9.5) > 1e-3) == alive == holds(probed), 'chain at X %.1f' % chain
     # Amount sets the ticks that play, 1 in 2 to all of them.
     for amount, lo, hi in ((1.0, 0.0, 0.0), (0.0, 0.4, 0.6)):
         _, probed = run(prog, (1.0, amount, 1.0), [0.0] * 32768 * 3, probe=(gate,))
@@ -1399,8 +1410,8 @@ def check_tempostutter(prog):
             assert secs(out, r / 32768 + 0.1, 0.8) > 0.01 and secs(out, r / 32768 + 1.02, 0.7) < 1e-4, 'no rest after the slice'
     # Amount sets the repeats: they die out at noon and go on at full Amount.
     for amount, alive in ((0.5, False), (1.0, True)):
-        out, _ = run(prog, (1.0, amount, 0.0), x + [0.0] * 32768 * 2)
-        assert (secs(out, 9.5) > 1e-3) == alive, 'repeats at Amount %.1f' % amount
+        out, probed = run(prog, (1.0, amount, 0.0), x + [0.0] * 32768 * 2, probe=(REG0 + 13,))
+        assert (secs(out, 9.5) > 1e-3) == alive == holds(probed), 'repeats at Amount %.1f' % amount
     # One note repeats for 10 s. X sets the glitches. At full X about half the repeats glitch, a
     # third of them each as a dropout, x0.5 and x2. An x2 repeat is half as long.
     out, probed = run(prog, (1.0, 1.0, 1.0), y[:11000] + [0.0] * 32768 * 10, probe=(c, rg, stp))

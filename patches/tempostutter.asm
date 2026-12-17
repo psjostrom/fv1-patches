@@ -63,7 +63,7 @@
 	equ	T_F		0.4921875	; the freeze, 32256 samples after the pick
 	equ	ODD		0.16666		; each kind of glitch: X / 6
 	equ	D_LO		0.35		; gain per repeat: D_LO + D_SPAN * Amount
-	equ	D_SPAN		0.65
+	equ	D_SPAN		0.658		; every repeat at full gain from Amount 0.99
 	equ	R_J		0.631		; 4 dB down
 	equ	K_HP		0.7		; the treble: the input minus a one-pole lowpass
 	equ	K_LEV		0.004		; 7.5 ms level

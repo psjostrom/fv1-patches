@@ -46,7 +46,7 @@
 	equ	P_LO		-0.1455		; tick = 2 ^ (16 * (P_LO + P_SPAN * Rate)) seconds:
 	equ	P_SPAN		-0.10822	; 200 ms at 7:00 to 60 ms at full, 110 ms at noon
 	equ	D_LO		0.6		; gain per tick: D_LO + D_SPAN * X
-	equ	D_SPAN		0.4
+	equ	D_SPAN		0.405		; every tick at full gain from X 0.99
 	equ	REST_MAX	0.5		; odds of a rest: REST_MAX * (1 - Amount)
 	equ	J_LO		0.0415		; 4 dB, in 16ths of an octave
 	equ	K_HP		0.7		; the treble: the input minus a one-pole lowpass
