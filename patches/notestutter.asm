@@ -48,7 +48,7 @@
 	equ	K_LIVE		0.008		; 4 ms
 	equ	N_WAIT		-0.001953125	; two repeat starts, in units of 2^-10
 
-	mem	loop		26300		; two slices of 400 ms
+	mem	loop		28000		; two slices of up to 13193 samples, and room to fade out
 	mem	pre		492		; 15 ms
 
 	equ	one		REG0		; one sample, d / 32768

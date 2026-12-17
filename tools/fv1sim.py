@@ -1085,7 +1085,7 @@ def check_cloud(prog):
 
 
 def check_notestutter(prog):
-    capf, sl, g, rg = REG0 + 7, REG0 + 8, REG0 + 10, REG0 + 11
+    capf, sl, g, rg, off, live = (REG0 + r for r in (7, 8, 10, 11, 12, 15))
     x = phrase()
     # With the shortest slice every pick of the phrase is caught once, on time.
     _, probed = run(prog, (1.0, 0.5, 0.0), x, probe=(capf,))
@@ -1104,6 +1104,12 @@ def check_notestutter(prog):
         _, probed = run(prog, (1.0, 0.75, err), x, probe=(g, rg))
         drops = sum(1 for i in range(1, len(probed)) if probed[i][1] == 0 < probed[i][0] and probed[i - 1][1] > 0)
         assert lo <= drops <= hi, '%d dropouts at X %.1f' % (drops, err)
+    # While it is heard, the longest backwards repeat reads only the loop. The
+    # delayed input, the delay line that starts last, lies after the loop.
+    pre = max(a for op, a, _, _ in prog if op == 0b00010)
+    _, probed = run(prog, (0.0, 1.0, 1.0), x, probe=(off, live, sl))
+    far, size = max(p[0] >> 8 for p in probed if p[1] > ONE // 1000), probed[-1][2] >> 8
+    assert 2 * size <= far < pre, 'reads %d samples back, and the delayed input starts at %d' % (far, pre)
 
 
 def check_strum(prog):
